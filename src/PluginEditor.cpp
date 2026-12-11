@@ -1171,7 +1171,7 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
     under(1744, 648, "MASTER VOLUME", 46.0f);
     drawTag(g, Rectangle<float>(1424.0f, 718.0f, 150.0f, 40.0f));
     /* signed long ago with a silver marker, beside the voices' lights: nearly gone */
-    drawAutograph(g, {1446.0f, 584.0f}, 66.0f, -0.06f, sc);
+    drawAutograph(g, {1608.0f, 588.0f, 90.0f, 84.0f}, -0.06f, sc);
 
     for (float x : {WOOD + 12.0f, (float)W - WOOD - 12.0f})
         for (float y : {9.0f, (float)H - 9.0f})

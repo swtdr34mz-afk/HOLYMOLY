@@ -12,7 +12,8 @@ namespace rvui
  * statics: those are freed while the host unloads the DLL, under Windows' loader lock (PROPHET 67's lesson) */
 struct Store
 {
-    juce::Typeface::Ptr t[4], hand;
+    juce::Typeface::Ptr t[4];
+    juce::Image autograph;   /* (the maker's own hand, from a photo: its ink as alpha) */
     juce::Image tag;
     std::map<int, juce::Image> coat;     /* the powder coat's tile, per pixel density */
 };
@@ -26,7 +27,7 @@ static Store &get()
         store->t[1] = juce::Typeface::createSystemTypefaceFor(BinaryData::FiraSansBold_ttf, BinaryData::FiraSansBold_ttfSize);
         store->t[2] = juce::Typeface::createSystemTypefaceFor(BinaryData::FiraSansExtraBold_ttf, BinaryData::FiraSansExtraBold_ttfSize);
         store->t[3] = juce::Typeface::createSystemTypefaceFor(BinaryData::AnonymousProBold_ttf, BinaryData::AnonymousProBold_ttfSize);
-        store->hand = juce::Typeface::createSystemTypefaceFor(BinaryData::HerrVonMuellerhoffRegular_ttf, BinaryData::HerrVonMuellerhoffRegular_ttfSize);
+        store->autograph = juce::ImageFileFormat::loadFrom(BinaryData::autograph_png, BinaryData::autograph_pngSize);
         store->tag = juce::ImageFileFormat::loadFrom(BinaryData::swtdr34mztag_png, BinaryData::swtdr34mztag_pngSize);
     }
     return *store;
@@ -1321,35 +1322,25 @@ void drawButtonWear(juce::Graphics &g, juce::Rectangle<float> face, int seed)
 }
 
 /* ---------------------------------------------------------------------------- the autograph --- */
-/* "Error Kit", signed on the panel long ago with a silver paint marker: most of it rubbed away by hands, gigs and
- * cases - you find it only when you look. The ink: the hand's strokes made a little fuller (a marker's even line), then
- * worn: a wiped band where palms rest across it, the lacquer's grain showing through, the ends of the strokes gone */
-void drawAutograph(juce::Graphics &g, juce::Point<float> at, float height, float angle, float sc)
+/* "Error Kit", signed on the panel long ago with a silver paint marker - the maker's own hand: most of it rubbed away
+ * by hands, gigs and cases; you find it only when you look. Worn: a wiped band where palms rest across it, the
+ * lacquer's grain showing through, the thin ends of the strokes gone */
+void drawAutograph(juce::Graphics &g, juce::Rectangle<float> area, float angle, float sc)
 {
     using namespace juce;
-    Font f(FontOptions(get().hand).withHeight(height));
-    GlyphArrangement ga;
-    ga.addLineOfText(f, "Error Kit", 0.0f, 0.0f);
-    Path p;
-    ga.createPath(p);
-    /* the flourish under it, one stroke back from the t's foot */
-    auto b = p.getBounds();
-    Path sw;
-    sw.startNewSubPath(b.getX() + b.getWidth() * 0.12f, b.getBottom() + height * 0.02f);
-    sw.cubicTo(b.getX() + b.getWidth() * 0.45f, b.getBottom() + height * 0.16f, b.getRight() * 0.85f, b.getBottom() - height * 0.02f,
-               b.getRight() + height * 0.18f, b.getBottom() - height * 0.22f);
-    p.applyTransform(AffineTransform::translation(-b.getX(), -b.getY()));
-    sw.applyTransform(AffineTransform::translation(-b.getX(), -b.getY()));
-    const float W = b.getWidth() + height * 0.5f, H = b.getHeight() + height * 0.5f;
+    const Image &hand = get().autograph;
+    if (!hand.isValid())
+        return;
+    const float W = area.getWidth(), H = area.getHeight();
     const int iw = jmax(1, (int)std::ceil(W * sc)), ih = jmax(1, (int)std::ceil(H * sc));
     Image ink(Image::ARGB, iw, ih, true);
     {
         Graphics ig(ink);
-        ig.addTransform(AffineTransform::scale(sc).translated(0.0f, 0.0f));
         ig.setColour(Colour(0xffdfe2ea));
-        ig.fillPath(p);
-        ig.strokePath(p, PathStrokeType(height * 0.018f, PathStrokeType::curved, PathStrokeType::rounded));
-        ig.strokePath(sw, PathStrokeType(height * 0.03f, PathStrokeType::curved, PathStrokeType::rounded));
+        /* (a marker's line, fuller than the pen it was written with) */
+        const float o = 0.55f * sc;
+        for (auto d : { Point<float>(0, 0), Point<float>(o, 0), Point<float>(-o, 0), Point<float>(0, o), Point<float>(0, -o) })
+            ig.drawImage(hand, Rectangle<float>(d.x, d.y, (float)iw, (float)ih), RectanglePlacement::stretchToFit, true);
     }
     {   /* the wear: per pixel, the ink kept where the noise allows */
         Image::BitmapData bd(ink, Image::BitmapData::readWrite);
@@ -1376,8 +1367,8 @@ void drawAutograph(juce::Graphics &g, juce::Point<float> at, float height, float
             }
     }
     Graphics::ScopedSaveState ss(g);
-    g.addTransform(AffineTransform::rotation(angle).translated(at.x, at.y));
-    g.drawImage(ink, Rectangle<float>(0.0f, 0.0f, W, H));
+    g.addTransform(AffineTransform::rotation(angle, area.getCentreX(), area.getCentreY()));
+    g.drawImage(ink, area);
 }
 
 } // namespace rvui

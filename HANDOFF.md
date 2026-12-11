@@ -25,7 +25,7 @@ Polysynth im Geist des DSI Poly Evolver. PR #1 (`first-version`) ist ein Entwurf
   - Manual im Plugin (`ManualText.h`) und Tooltips für jeden Regler (`TipsText.h`, Namen über `tipName()`); der Homepage-Eintrag ist im Homepage-PR #100 (Branch `holymoly-manual`, Entwurf mit `hold`), Kopie in `docs/manual-entry.py`.
 
 - Bug-Liste (11.12.): FL-Studio-Hänger beim Schließen (Phone-Server weckt sein accept selbst, keine statischen JUCE-Objekte), Knistern (alle stetigen Regler 15 ms geglättet, Test), Fenstergröße auch beim Schließen gespeichert, Regler drehen sich ganz (Abnutzung dreht mit), GUI-CPU (Studio-Display gecacht, Scope 15 fps), Schlafmodus ohne Noten (Test: 10 s Stille < 20 ms CPU).
-- Easter Egg: verblasste Unterschrift „Error Kit“ (silberner Lackstift, fast weggewischt) neben den Voice-LEDs; Schrift Herr Von Muellerhoff (OFL, fonts/).
+- Easter Egg: die echte Unterschrift „Error Kit“ (aus Toms Foto, `res/autograph.png`), silberner Lackstift, fast weggewischt, zwischen HOST SYNC und MASTER VOLUME.
 - Hinweis: die Änderung in `swtd-remote/SwtdRemote.cpp` (stop() weckt accept) gehört auch in die gemeinsame Remote-Vorlage der anderen Plugins.
 
 ## Offen (vor „raus“)
