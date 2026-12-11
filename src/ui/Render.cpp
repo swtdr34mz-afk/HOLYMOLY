@@ -681,12 +681,40 @@ void knobBody(juce::Graphics &g, juce::Rectangle<float> r, int seed, Tone tone)
     }
 }
 
+static bool blackLine = false;
+void setBlackLine(bool on) { blackLine = on; }
+
 void knobPointer(juce::Graphics &g, juce::Rectangle<float> r, float pos, float sweep, Tone tone, int seed)
 {
     using namespace juce;
     const float d = jmin(r.getWidth(), r.getHeight()), rt = knobR(d) * (tone == BLACK ? 0.83f * 0.97f : 0.72f);
     const Point<float> c = knobTop(r, tone);
     const float ang = -sweep * MathConstants<float>::pi + pos * 2.0f * sweep * MathConstants<float>::pi;
+    if (tone == BLACK && blackLine) {
+        /* the Poly Evolver's mark: a white line printed across the flat top, from near its middle to its edge; the
+           paint a hair worn at the outer end, each knob its own */
+        const float tr = knobR(d) * 0.64f, w = jmax(1.4f, d * 0.05f);
+        auto p0 = c.getPointOnCircumference(tr * 0.06f, ang), p1 = c.getPointOnCircumference(knobR(d) * 0.73f, ang);
+        g.setColour(Colours::black.withAlpha(0.35f));
+        g.drawLine({ p0.translated(0.25f, 0.4f), p1.translated(0.25f, 0.4f) }, w * 1.1f);
+        float lit = 0.5f + 0.5f * std::cos(ang - std::atan2(LY, LX) - 1.5708f);
+        Colour ink = Colour(0xffe9e6de).interpolatedWith(Colour(0xfffbfaf6), lit);
+        g.setGradientFill(ColourGradient(ink, p0.x, p0.y, ink.withMultipliedAlpha(0.85f), p1.x, p1.y, false));
+        Path line;
+        line.startNewSubPath(p0);
+        line.lineTo(p1);
+        g.strokePath(line, PathStrokeType(w, PathStrokeType::curved, PathStrokeType::butt));
+        if (seed != 0) {
+            Random rnd(seed * 131 + 7);
+            for (int i = 0, n = rnd.nextInt(3); i < n; i++) {
+                auto q = p0 + (p1 - p0) * (0.6f + 0.38f * rnd.nextFloat());
+                float sz = w * (0.15f + 0.2f * rnd.nextFloat());
+                g.setColour(Colour(0xff141416).withAlpha(0.3f + 0.35f * rnd.nextFloat()));
+                g.fillEllipse(Rectangle<float>(sz, sz * 0.8f).withCentre(q));
+            }
+        }
+        return;
+    }
     if (tone == BLACK) {
         /* the Trigon-6's mark: a white dot printed on the flat top, near its edge; worn a hair where the thumb turns it */
         const float tr = knobR(d) * 0.64f, dr = jmax(1.3f, tr * 0.17f);

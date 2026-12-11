@@ -35,6 +35,7 @@ constexpr int NSCENES = 5;
 /* a knob (ribbed skirt, rounded edge, dished top; seen a little from in front, lit by the lamp), its shadow traced on
  * the panel: r its square (the knob 84 % of it); the pointer: the printed line (pos 0..1 over +-sweep pi) */
 void knobBody(juce::Graphics &g, juce::Rectangle<float> r, int seed, Tone tone);
+void setBlackLine(bool on);   /* BLACK knobs marked with a line (the Poly Evolver), not a dot (the Trigon-6) */
 void knobPointer(juce::Graphics &g, juce::Rectangle<float> r, float pos, float sweep, Tone tone, int seed = 0);
 /* a square button: its plastic cap (style 0 light, 1 dark, 2 the Rev2's frosted blue-grey), pressed or not, its use;
  * r the cap */

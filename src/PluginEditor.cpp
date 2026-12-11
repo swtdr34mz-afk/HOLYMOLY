@@ -426,6 +426,7 @@ template <class T, class... A> T *Panel::add(A &&...a)
 Panel::HolyMolyPanel(HolyMolyProcessor &p) : proc(p)
 {
     setOpaque(true);
+    rvart::setBlackLine(true);   /* (the Poly Evolver's knobs: a white line, not a dot) */
     rvart::setHQ(winsize::setting("HOLYMOLY", "hq", 1.0) > 0.5);
     int t = (int)winsize::setting("HOLYMOLY", "look", 6.0);
     if (auto *e = std::getenv("HOLYMOLY_LOOK"))   /* (the snapshot tool: either look) */
