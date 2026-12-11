@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fix: the sequencer's modulation (noise, oscillator levels, any destination) now reaches every voice you play, not only the first one
 - Fix: with HOST SYNC on, the sequencer no longer plays while the DAW is stopped - it waits and starts with the DAW's play, from the start of the bar (the standalone keeps its own clock)
 
 ## 1.1.0

@@ -396,6 +396,31 @@ int main()
         e.seqRun(false);
         CHECK(e.seqStep(0) == -1, "stopped, but a step still shown");
     }
+    /* ---- the sequencer's modulation reaches every voice played (poly, keys trigger), not only voice 1 */
+    {
+        auto level = [&](int notes) {
+            Engine e;
+            e.prepare(sr);
+            Program p;
+            programInit(p);
+            p.p[P_TRIGGER] = TR_KEY;
+            for (int o = 0; o < 4; o++)
+                p.p[oscP(o, OSC_LEVEL)] = 0;
+            p.p[P_NOISE] = 0;
+            p.p[P_SEQ1_DEST] = MD_NOISE;
+            for (int s = 0; s < 16; s++)
+                p.p[stepP(0, s)] = 100;
+            e.setProgram(p);
+            e.seqRun(true);
+            for (int k = 0; k < notes; k++)
+                e.noteOn(48 + k * 5, 0.8f);
+            auto r = play(e, 24000);
+            return rms(r.L, 4800, 24000);
+        };
+        float one = level(1), four = level(4);
+        CHECK(one > 0.005f, "sequencer to noise: silent (%.4f)", one);
+        CHECK(four > one * 1.6f, "sequencer to noise: four voices %.4f, one %.4f - it reaches only one voice", four, one);
+    }
     /* ---- HOST SYNC: with the host stopped the running sequencer waits, and starts with the host's play */
     {
         Engine e;
