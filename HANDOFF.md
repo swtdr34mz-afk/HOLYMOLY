@@ -20,12 +20,13 @@ Polysynth im Geist des DSI Poly Evolver. PR #1 (`first-version`) ist ein Entwurf
   - Hüllkurven exakt wie REEVES (Attack-Kondensatorkurve landet auf ihrer Zeit, −40 dB bei Decay/Release, Release ≥ 3 ms), Resonanz-Gesetz wie REEVES.
   - Werte in Einheiten (Hz/ms/s), Host-ähnlicher NaN-Test, Hüllkurven-Test.
   - STUDIO-Ansicht (`src/StudioView.cpp`, DR34MLESS-Stil; STUDIO-Taste unten rechts / PANEL im Studio, gespeichert), PHONE-Taste + ?, Section Zoom ab Werk aus (im ?), Controller/Automation im Display (ParamWatch), CLAP in allen Downloads, Mac-.pkg mit CLAP.
+  - Potis mit weißem Strich (wie das Original, nicht Punkt).
   - Panel: Abnutzung je Regler/Taste, feinerer Lack, Tasten gleichmäßig.
-  - Manual im Plugin (`ManualText.h`) und Tooltips für jeden Regler (`TipsText.h`, Namen über `tipName()`); der Homepage-Eintrag liegt in `docs/manual-entry.py` (noch nicht auf der Homepage – dieser Chat hatte keinen Schreibzugriff aufs Homepage-Repo).
+  - Manual im Plugin (`ManualText.h`) und Tooltips für jeden Regler (`TipsText.h`, Namen über `tipName()`); der Homepage-Eintrag ist im Homepage-PR #100 (Branch `holymoly-manual`, Entwurf mit `hold`), Kopie in `docs/manual-entry.py`.
 
 ## Offen (vor „raus“)
 1. Tom schaut Panel/Studio an (`docs/panel.png`, `docs/studio.png`) und gibt Feedback.
-2. Homepage: `docs/manual-entry.py` in `tools/manuals/content.py` einfügen, Manual-Seite bauen (ManShot), Karte (Synths), Discord-Post – erst beim Release.
+2. Homepage beim Release: PR #100 (Manual-Text) aus `hold` nehmen, Manual-Seite bauen (ManShot), Karte (Synths), Discord-Post.
 3. Kalibrierung mit echter Hardware (C0PYC4T-Messung), falls jemand einen Poly Evolver hat.
 4. MPC-Version: noch nicht gebaut (`.github/mpc-off`).
 
