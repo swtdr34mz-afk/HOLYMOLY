@@ -973,7 +973,8 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
         g.setFont(font(Face::title, size * LG));
         g.drawFittedText(t, r.toNearestInt(), j, 1, 0.75f);
     };
-    auto sec = [&](float x0, float y0, float x1, float y1, const char *t) { drawSection(g, {x0, y0, x1 - x0, y1 - y0}, t); };
+    std::vector<Rectangle<float>> plates;   /* (the black plates: the lamp's light on the metal stays off them) */
+    auto sec = [&](float x0, float y0, float x1, float y1, const char *t) { drawSection(g, {x0, y0, x1 - x0, y1 - y0}, t); plates.push_back({x0, y0, x1 - x0, y1 - y0}); };
 
     /* the signal's way, in the second colour (as printed under the sections): dots at the outputs, arrows into the
        inputs */
@@ -1202,6 +1203,20 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
             keepOut.push_back(c->getBounds().toFloat());
     rvart::wear(g, face, 1.0f / sc, {{820, A2}, {742, A2}, {744, A1}, {1772, 648}, {218, A2}, {1040, A3}}, keepOut);
     rvart::lampReflection(g, face, 1.0f / sc);
+    {   /* the studio lamp up to the left falling on the metal: a broad, soft brightening that runs out across the sheet
+         * (the coat as it is underneath, nothing on the black plates) */
+        Graphics::ScopedSaveState ss(g);
+        g.reduceClipRegion(face.toNearestInt());
+        for (auto &p : plates)
+            g.excludeClipRegion(p.expanded(1.0f).toNearestInt());
+        auto c = Point<float>(face.getX() + face.getWidth() * 0.12f, face.getY() - face.getHeight() * 0.15f);
+        ColourGradient lamp(Colour(0xffeef0ff).withAlpha(0.13f), c.x, c.y, Colour(0xffeef0ff).withAlpha(0.0f), c.x + face.getWidth() * 0.62f, c.y, true);
+        lamp.addColour(0.3, Colour(0xffeef0ff).withAlpha(0.075f));
+        lamp.addColour(0.6, Colour(0xffeef0ff).withAlpha(0.025f));
+        g.addTransform(AffineTransform::scale(1.0f, 0.62f, c.x, c.y));
+        g.setGradientFill(lamp);
+        g.fillEllipse(Rectangle<float>(face.getWidth() * 1.3f, face.getWidth() * 1.3f).withCentre(c));
+    }
     /* the knobs and the keys, rendered with their shadows on the panel (each a little different) */
     int seed = 1;
     for (auto *c : getChildren()) {

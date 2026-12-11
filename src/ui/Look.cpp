@@ -1218,32 +1218,9 @@ void drawGlass(juce::Graphics &g, juce::Rectangle<float> r, float rad)
     /* the lamp (up left) blurred in it: a broad soft patch, no edges, leaning as the light comes in */
     auto c = Point<float>(r.getX() + r.getWidth() * 0.3f, r.getY() + r.getHeight() * 0.3f);
     const float w = jmax(r.getWidth() * 0.55f, r.getHeight() * 1.4f);
-    {
-        Graphics::ScopedSaveState s1(g);
-        g.addTransform(AffineTransform::scale(1.0f, 0.42f, c.x, c.y).followedBy(AffineTransform::rotation(-0.45f, c.x, c.y)));
-        g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.17f), c.x, c.y, Colours::transparentWhite, c.x + w * 0.5f, c.y, true));
-        g.fillEllipse(Rectangle<float>(w, w).withCentre(c));
-    }
-    /* the lamp's box as a broad soft band leaning across the glass (no edges), a fainter second one beside it (the
-     * box's far side), and the glass's top edge catching the light, brightest towards the lamp */
-    {
-        const float bw = jmax(r.getHeight() * 0.9f, r.getWidth() * 0.16f);
-        auto band = [&](float cx, float wid, float a) {
-            Graphics::ScopedSaveState s2(g);
-            g.addTransform(AffineTransform::rotation(0.55f, cx, r.getCentreY()));
-            ColourGradient gr(Colours::transparentWhite, cx - wid * 0.5f, 0.0f, Colours::transparentWhite, cx + wid * 0.5f, 0.0f, false);
-            gr.addColour(0.35, Colours::white.withAlpha(a * 0.8f));
-            gr.addColour(0.5, Colours::white.withAlpha(a));
-            gr.addColour(0.65, Colours::white.withAlpha(a * 0.8f));
-            g.setGradientFill(gr);
-            g.fillRect(Rectangle<float>(cx - wid * 0.5f, r.getY() - r.getHeight() * 2.0f, wid, r.getHeight() * 5.0f));
-        };
-        band(r.getX() + r.getWidth() * 0.18f, bw, 0.055f);
-        band(r.getX() + r.getWidth() * 0.18f + bw * 0.95f, bw * 0.45f, 0.025f);
-        ColourGradient edge(Colours::white.withAlpha(0.20f), r.getX(), 0.0f, Colours::white.withAlpha(0.0f), r.getX() + r.getWidth() * 0.8f, 0.0f, false);
-        g.setGradientFill(edge);
-        g.fillRect(r.withHeight(jmax(1.0f, r.getHeight() * 0.025f)).translated(0.0f, 0.5f));
-    }
+    g.addTransform(AffineTransform::scale(1.0f, 0.42f, c.x, c.y).followedBy(AffineTransform::rotation(-0.45f, c.x, c.y)));
+    g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.17f), c.x, c.y, Colours::transparentWhite, c.x + w * 0.5f, c.y, true));
+    g.fillEllipse(Rectangle<float>(w, w).withCentre(c));
 }
 
 void drawSkinLight(juce::Graphics &g, juce::Rectangle<float> r, const std::vector<juce::Rectangle<float>> &keepOut)

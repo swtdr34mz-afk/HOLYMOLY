@@ -160,10 +160,7 @@ Store &get() { if (store == nullptr) store = new Store(); return *store; }
 
 } // namespace
 
-struct CoatRefl;
-static CoatRefl *coatRefl = nullptr;
-static void freeCoat();
-void releaseRendered() { delete store; store = nullptr; freeCoat(); }
+void releaseRendered() { delete store; store = nullptr; }
 
 /* ------------------------------------------------------------------------------------ the light --- */
 static Light current;
@@ -225,6 +222,31 @@ void lampFalloff(juce::Graphics &g, juce::Rectangle<float> r)
     g.fillRect(r);
     g.setGradientFill(ColourGradient(Colours::transparentBlack, 0, r.getBottom() - 120.0f, Colours::black.withAlpha(0.18f), 0, r.getBottom(), false));
     g.fillRect(r.withTop(r.getBottom() - 120.0f));
+}
+
+void lampReflection(juce::Graphics &g, juce::Rectangle<float> r, float px)
+{
+    using namespace juce;
+    /* a long streak where the lamp would show in a smooth sheet (on the lamp's side; a hard lamp a smaller, brighter
+     * streak, a soft box a broad faint one): only the coat's crowns catch it, so it shows in broken patches */
+    Random rnd(5150);
+    const float m = jmin(1.0f, std::hypot(current.u, current.v));
+    auto c = Point<float>(r.getCentreX() + LX * r.getWidth() * 0.26f * (0.4f + m), r.getCentreY() + LY * r.getHeight() * 0.36f * (0.4f + m));
+    const float soft = 1.0f - HARD;
+    const float len = r.getWidth() * (0.16f + 0.18f * soft), wid = r.getHeight() * (0.06f + 0.08f * soft);
+    const float ang = std::atan2(LY, LX) + 1.5708f + 0.25f;
+    const float bright = 0.75f + 0.6f * HARD;
+    Graphics::ScopedSaveState ss(g);
+    g.reduceClipRegion(r.toNearestInt());
+    g.addTransform(AffineTransform::rotation(ang, c.x, c.y));
+    /* (matte powder coat: the lamp a broad soft brightening that runs out across the sheet, the coat showing through;
+     *  no glints) */
+    ignoreUnused(px, rnd, wid);
+    g.addTransform(AffineTransform::scale(1.0f, 0.42f, c.x, c.y));
+    ColourGradient base(Colours::white.withAlpha(0.07f * bright), c.x, c.y, Colours::transparentWhite, c.x + len * 1.3f, c.y, true);
+    base.addColour(0.4, Colours::white.withAlpha(0.03f * bright));
+    g.setGradientFill(base);
+    g.fillEllipse(Rectangle<float>(len * 2.6f, len * 2.6f).withCentre(c));
 }
 
 void panelEdge(juce::Graphics &g, juce::Rectangle<float> r)
@@ -575,7 +597,7 @@ void knobBody(juce::Graphics &g, juce::Rectangle<float> r, int seed, Tone tone)
                             float rough = 0.08f * (1.0f - 0.7f * polish);
                             n = nrm({ n.x + gx * rough, n.y + gy * rough, n.z });
                             ks = (light ? 0.07f : 0.05f) + 0.35f * polish; shin = 8.0f + 40.0f * polish; env = 0.03f + 0.05f * polish;
-                            satin = k.skirt > 0.0f ? 0.035f + 0.05f * polish : (light ? 0.012f : 0.022f) + 0.06f * polish;   /* (the satin top mirrors the softbox, dimly; brighter where polished) */
+                            satin = k.skirt > 0.0f ? 0.035f + 0.05f * polish : 0.0f;   /* (the satin top mirrors the softbox, dimly) */
                             float lift = 1.035f;
                             a = { a.x * lift, a.y * lift, a.z * lift };
                             if (printed) {                                   /* a fingerprint's grease: a faint sheen, the ridges */
@@ -830,10 +852,6 @@ void buttonBody(juce::Graphics &g, juce::Rectangle<float> r, int style, bool dow
                             ks += (dark ? 0.07f : 0.12f) * pr;
                         }
                         V3 s = shade(n, a, ks, shin, 0.06f);
-                        {   /* the rubber's sheen: the softbox a soft, wide patch, stronger on the polished middle and the lamp's bevel */
-                            float sb = softbox(n) * ((dark ? 0.018f : 0.035f) + (dark ? 0.05f : 0.07f) * pol);
-                            s = { s.x + sb, s.y + sb, s.z + sb * 1.03f };
-                        }
                         if (down) s = { s.x * 0.93f, s.y * 0.93f, s.z * 0.93f };
                         acc = { acc.x + s.x, acc.y + s.y, acc.z + s.z };
                         cov += 1.0f;
@@ -849,59 +867,6 @@ void buttonBody(juce::Graphics &g, juce::Rectangle<float> r, int style, bool dow
     }
     g.setOpacity(1.0f);
     g.drawImage(it->second, r.expanded(m), RectanglePlacement::stretchToFit);
-}
-
-struct CoatRefl { int w = 0, h = 0; float key = 0; juce::Image img; };
-static void freeCoat() { delete coatRefl; coatRefl = nullptr; }
-void lampReflection(juce::Graphics &g, juce::Rectangle<float> r, float px)
-{
-    using namespace juce;
-    /* the lamp's box seen in the matte powder coat from where the player sits: every point of the sheet mirrors a
-     * slightly different way (the eye is close), the coat's orange peel tilts each crown a little, so the light breaks
-     * into a fine, soft-edged patch that runs out across the sheet; the coat always shows through. Worked out once per
-     * size and lamp, at the panel's own pixels */
-    ignoreUnused(px);
-    const int W = jlimit(64, 2400, (int)std::lround(r.getWidth())), H = jlimit(32, 1400, (int)std::lround(r.getHeight()));
-    const float key = LAMP.x * 7.0f + LAMP.y * 13.0f + HARD * 3.0f + (float)current.scene;
-    if (coatRefl == nullptr) coatRefl = new CoatRefl();
-    auto &C = *coatRefl;
-    if (C.w != W || C.h != H || C.key != key || !C.img.isValid()) {
-        C.w = W; C.h = H; C.key = key;
-        C.img = Image(Image::ARGB, W, H, true);
-        Image::BitmapData bd(C.img, Image::BitmapData::writeOnly);
-        const float D = (float)W * 1.15f;                              /* (the eye: about a panel's width away, in front, above) */
-        const V3 E{ W * 0.5f, H * 0.5f + D * VIEW_TAN, D };
-        const float soft = 1.0f - HARD;
-        const float bw = 0.20f + 0.16f * soft, bh = 0.12f + 0.10f * soft;   /* (the box's size, as a way off the lamp) */
-        const float m = jmin(1.0f, std::hypot(current.u, current.v));
-        const float gain = (0.10f + 0.06f * HARD) * (0.7f + 0.3f * m);
-        rows(H, [&](int y) {
-            for (int x = 0; x < W; x++) {
-                /* the peel: two scales of soft bumps */
-                float hx = fbm(x * 0.45f, y * 0.45f, 41) - fbm(x * 0.45f + 0.5f, y * 0.45f, 41);
-                float hy = fbm(x * 0.45f, y * 0.45f + 0.5f, 41) - fbm(x * 0.45f, y * 0.45f, 41);
-                float fx = hash2(x, y, 7) - 0.5f, fy = hash2(y, x, 8) - 0.5f;
-                V3 n = nrm({ hx * 0.12f + fx * 0.03f, hy * 0.12f + fy * 0.03f, 1.0f });
-                V3 v = nrm({ E.x - x, E.y - y, E.z });
-                float nv = dot3(n, v);
-                V3 rf{ 2.0f * nv * n.x - v.x, 2.0f * nv * n.y - v.y, 2.0f * nv * n.z - v.z };
-                /* the box: soft edges, the matte coat blurring it wide; a faint core where the crowns line up */
-                float bx = (rf.x - LAMP.x) / bw, by = (rf.y - LAMP.y) / bh;
-                float box = std::exp(-(bx * bx * bx * bx + by * by * by * by) * 0.9f);
-                float lobe = std::pow(jmax(0.0f, dot3(rf, LAMP)), 6.0f + 10.0f * HARD);
-                float crown = sstep(-0.05f, 0.05f, hx * LAMP.x + hy * LAMP.y);   /* (the crowns facing the lamp) */
-                float val = gain * (box * (0.82f + 0.18f * crown) + 0.35f * lobe * (0.85f + 0.15f * crown));
-                float a = jlimit(0.0f, 0.4f, val);
-                if (a < 0.002f) continue;
-                uint8 A = (uint8)(a * 255.0f), cr = (uint8)(A * 0.99f), cg = (uint8)(A * 0.99f), cb = A;   /* (premultiplied, the lamp a hair cool) */
-                bd.getPixelPointer(x, y)[0] = cb; bd.getPixelPointer(x, y)[1] = cg; bd.getPixelPointer(x, y)[2] = cr; bd.getPixelPointer(x, y)[3] = A;
-            }
-        });
-    }
-    Graphics::ScopedSaveState ss(g);
-    g.reduceClipRegion(r.toNearestInt());
-    g.setOpacity(1.0f);
-    g.drawImage(C.img, r, RectanglePlacement::stretchToFit);
 }
 
 } // namespace rvart
