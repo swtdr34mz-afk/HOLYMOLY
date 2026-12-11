@@ -104,7 +104,7 @@ void setTheme(int t)
         col::capTop = Colour(0xff5a5e64); col::capBottom = Colour(0xff34373b); col::skirt = Colour(0xff151618);
     } else if (t == 6) { /* HOLYMOLY B: a dusk indigo coat, the sections near black, the original's red light */
         col::chassis = Colour(0xff34337a); col::legend = Colour(0xfff1eff6); col::line = Colour(0xffb3b0e6); col::ink = Colour(0xff0d0d18);
-        col::accent = Colour(0xffff3b2e); col::accentDeep = Colour(0xffb3160e); col::accentOff = Colour(0xff2c0b0a);
+        col::accent = Colour(0xff3fe4ff); col::accentDeep = Colour(0xff0b8fbf); col::accentOff = Colour(0xff0a2027);   /* (the light: cyan) */
         col::plateTop = Colour(0xff15151f); col::plateBottom = Colour(0xff0c0c13); col::amber = Colour(0xffe39a4a);
         col::capTop = Colour(0xff5a5e64); col::capBottom = Colour(0xff34373b); col::skirt = Colour(0xff151618);
     } else {             /* graphite (the look it ships with): a dark grey brushed anodising, light print; one light for keys, LEDs and displays: cyan */
@@ -396,9 +396,19 @@ void drawButtonLight(juce::Graphics &g, juce::Rectangle<float> r, bool on, bool 
            light on the plate round it (gone within the button's margin) */
         const float pr = face.getHeight() * 0.5f;
         if (on) {
-            for (int i = 6; i >= 1; i--) {
-                float t = 1.0f - (float)i / 7.0f;
-                g.setColour(col::accent.withAlpha(0.24f * t * t));
+            /* its light on the plate: a wide soft pool (the panel lit round it, the coat catching it) and a closer,
+               brighter halo - all gone inside the key's own margin */
+            {
+                auto pool = face.expanded(12.5f, 11.0f);
+                ColourGradient pg(col::accent.withAlpha(0.30f), face.getCentreX(), face.getCentreY(), col::accent.withAlpha(0.0f), pool.getRight(), face.getCentreY(), true);
+                pg.addColour(0.35, col::accent.withAlpha(0.17f));
+                pg.addColour(0.7, col::accent.withAlpha(0.05f));
+                g.setGradientFill(pg);
+                g.fillEllipse(pool);
+            }
+            for (int i = 7; i >= 1; i--) {
+                float t = 1.0f - (float)i / 8.0f;
+                g.setColour(col::accent.withAlpha(0.30f * t * t));
                 g.fillRoundedRectangle(face.expanded((float)i + 1.0f), pr + (float)i);
             }
             ColourGradient lit(col::accent.interpolatedWith(Colours::white, 0.7f), face.getCentreX(), face.getCentreY() - face.getHeight() * 0.08f,
@@ -471,7 +481,7 @@ void drawLed(juce::Graphics &g, juce::Point<float> c, float s, float level)
     level = jlimit(0.0f, 1.0f, level);
     if (col::theme >= 5) {   /* (HOLYMOLY: a small round LED, as the Evolver's) */
         if (level > 0.02f)
-            for (auto [rad, a] : {std::pair<float, float>{8.4f, 0.22f}, {5.0f, 0.40f}}) {
+            for (auto [rad, a] : {std::pair<float, float>{8.6f, 0.32f}, {5.2f, 0.50f}}) {
                 ColourGradient bl(col::accent.withAlpha(a * level), c.x, c.y, col::accent.withAlpha(0.0f), c.x + rad, c.y, true);
                 bl.addColour(0.45, col::accent.withAlpha(a * level * 0.35f));
                 g.setGradientFill(bl);
@@ -1130,7 +1140,8 @@ void drawSeg7(juce::Graphics &g, juce::Rectangle<float> r, const juce::String &t
     }
     auto in = r.reduced(r.getHeight() * 0.16f, r.getHeight() * 0.14f);
     float cw = in.getWidth() / (float)n, h = in.getHeight(), w = jmin(cw * 0.72f, h * 0.55f), t = jmax(1.6f, h * 0.11f);
-    Colour on = col::accent, off = col::accentOff;
+    /* (HOLYMOLY: the program number stays the Evolver's red, whatever the keys' light) */
+    Colour on = col::theme >= 5 ? Colour(0xffff3b2e) : col::accent, off = col::theme >= 5 ? Colour(0xff2c0b0a) : col::accentOff;
     for (int i = 0; i < n; i++) {
         float x = in.getX() + cw * (float)i + (cw - w) * 0.5f, y = in.getY(), sk = h * 0.08f;
         auto seg = [&](int k) {

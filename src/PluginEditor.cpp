@@ -17,7 +17,7 @@ namespace
 constexpr float KD = 62.0f;                      /* a knob's square (the knob 76 % of it, its scale round it) */
 constexpr float KSTEP = 56.0f;                   /* a sequencer step's */
 constexpr float BW = 30.0f, BH = 16.0f;          /* a key's (the Evolver's grey pill) */
-constexpr float BM = 7.0f;   /* round a key, inside its own component: room for its glow and shadow */
+constexpr float BM = 14.0f;   /* round a key, inside its own component: room for its glow on the panel and its shadow */
 constexpr float WOOD = 26.0f;
 constexpr float LG = 1.3f;   /* the legends' print: readable on a laptop's screen */
 
@@ -773,7 +773,7 @@ void Panel::build()
     /* ---- LFOs: 1-4 (their lights: the LFO's swing), FREQUENCY, AMOUNT, SHAPE, DESTINATION, KEY SYNC */
     {
         for (int i = 0; i < NLFO; i++)
-            button(640, 62.0f + 36.0f * (float)i, [this, i] { lfoSel = i; touch(lfoP(i, LFO_FREQ)); }, [this, i] { return lfoSel == i; },
+            button(640, 74.0f + 36.0f * (float)i, [this, i] { lfoSel = i; touch(lfoP(i, LFO_FREQ)); }, [this, i] { return lfoSel == i; },
                    "LFO " + juce::String(i + 1));
         leds({668, 56, 14, 144}, NLFO, [this](int i) { return 0.5f + 0.5f * proc.lfoNow[i].load(); });
         sknob(744, A1, [this] { return lfoP(lfoSel, LFO_FREQ); });
@@ -787,9 +787,9 @@ void Panel::build()
     /* ---- MODULATORS: 1-4 and FIXED, SOURCE, DESTINATION, AMOUNT */
     {
         for (int i = 0; i < NMODSLOT; i++)
-            button(988, 62.0f + 32.0f * (float)i, [this, i] { modSel = i; fixedOn = false; touch(modP(i, MOD_SRC)); },
+            button(1000, 72.0f + 32.0f * (float)i, [this, i] { modSel = i; fixedOn = false; touch(modP(i, MOD_SRC)); },
                    [this, i] { return !fixedOn && modSel == i; }, "MOD " + juce::String(i + 1));
-        button(988, 200, [this] { fixedOn = true; touch(fixP(fixedSel, FIX_DST)); }, [this] { return fixedOn; }, "FIXED");
+        button(1000, 208, [this] { fixedOn = true; touch(fixP(fixedSel, FIX_DST)); }, [this] { return fixedOn; }, "FIXED");
         auto *src = sknob(1068, A1, [this] { return fixedOn ? -1 : modP(modSel, MOD_SRC); });
         src->steps = [this](int d) {
             fixedSel = juce::jlimit(0, NFIXED - 1, fixedSel + d);
@@ -842,10 +842,10 @@ void Panel::build()
     }
     /* ---- OSCILLATORS: 1-4, SYNC 2>1; FREQUENCY, FINE, SHAPE/PW, LEVEL; FM, RING MOD, SHAPE SEQ (3, 4), GLIDE */
     {
-        const float Y[4] = {312, 344, 404, 436};
+        const float Y[4] = {328, 360, 420, 452};
         for (int i = 0; i < NOSC; i++)
-            button(76, Y[i], [this, i] { oscSel = i; touch(oscP(i, OSC_FREQ)); }, [this, i] { return oscSel == i; }, "OSC " + juce::String(i + 1));
-        button(150, 328, toggle(P_SYNC), isOn(P_SYNC), "SYNC 2>1")->param = P(P_SYNC);
+            button(86, Y[i], [this, i] { oscSel = i; touch(oscP(i, OSC_FREQ)); }, [this, i] { return oscSel == i; }, "OSC " + juce::String(i + 1));
+        button(156, 344, toggle(P_SYNC), isOn(P_SYNC), "SYNC 2>1")->param = P(P_SYNC);
         const float X[4] = {218, 296, 374, 452};
         const int top[4] = {OSC_FREQ, OSC_FINE, OSC_SHAPE, OSC_LEVEL}, bot[4] = {OSC_FM, OSC_RING, OSC_SHSEQ, OSC_GLIDE};
         for (int i = 0; i < 4; i++) {
@@ -1024,7 +1024,7 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
     /* ---- LFOs */
     sec(602, B1T, 940, B1B, "LFOs");
     for (int i = 0; i < NLFO; i++)
-        small(C(618, 62.0f + 36.0f * (float)i, 14, 14), String(i + 1), Justification::centred, 10.0f);
+        small(C(618, 74.0f + 36.0f * (float)i, 14, 14), String(i + 1), Justification::centred, 10.0f);
     under(744, A1, "FREQUENCY");
     under(828, A1, "AMOUNT");
     under(744, C1, "SHAPE");
@@ -1033,8 +1033,8 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
     /* ---- MODULATORS */
     sec(952, B1T, 1272, B1B, "MODULATORS");
     for (int i = 0; i < NMODSLOT; i++)
-        small(C(966, 62.0f + 32.0f * (float)i, 14, 14), String(i + 1), Justification::centred, 10.0f);
-    under(988, 200, "FIXED", 21.0f);
+        small(C(978, 72.0f + 32.0f * (float)i, 14, 14), String(i + 1), Justification::centred, 10.0f);
+    under(1000, 208, "FIXED", 21.0f);
     under(1068, A1, "SOURCE");
     under(1146, A1, "DESTINATION");
     under(1224, A1, "AMOUNT");
@@ -1076,12 +1076,12 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
     sec(40, B2T, 510, B2B, "OSCILLATORS");
     {
         const char *on[4] = {"1  L", "2  R", "3  L", "4  R"};
-        const float Y[4] = {312, 344, 404, 436};
+        const float Y[4] = {328, 360, 420, 452};
         for (int i = 0; i < 4; i++)
-            small({96.0f, Y[i] - 8.0f, 40.0f, 16.0f}, on[i], Justification::centredLeft, 9.0f);
-        small({52, 360, 70, 14}, "ANALOG", Justification::centred, 8.5f);
-        small({52, 452, 70, 14}, "DIGITAL", Justification::centred, 8.5f);
-        under(150, 328, "SYNC 2>1", 21.0f);
+            small({106.0f, Y[i] - 8.0f, 40.0f, 16.0f}, on[i], Justification::centredLeft, 9.0f);
+        small({62, 376, 70, 14}, "ANALOG", Justification::centred, 8.5f);
+        small({62, 468, 70, 14}, "DIGITAL", Justification::centred, 8.5f);
+        under(156, 344, "SYNC 2>1", 21.0f);
         const float X[4] = {218, 296, 374, 452};
         const char *top[4] = {"FREQUENCY", "FINE", "SHAPE/PW", "LEVEL"}, *bot[4] = {"FM", "RING MOD", "SHAPE SEQ", "GLIDE"};
         for (int i = 0; i < 4; i++) {
