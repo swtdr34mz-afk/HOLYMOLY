@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.0.0
+## 1.0.0
 - HOLYMOLY: the first version - an analog/digital hybrid polysynth in the spirit of the DSI Poly Evolver, 4, 8 or 16 voices.
 - Two analog and two digital oscillators per voice (96 waves, FM and ring mod), a stereo Curtis-style low pass, tuned feedback, a three-tap delay, distortion, high pass and OUTPUT HACK.
 - The 4 x 16 step sequencer, 4 LFOs, 3 envelopes, 4 mod slots and 7 fixed controllers.
@@ -10,4 +10,3 @@
 - Loads and saves Evolver .syx programs; waveshape dumps from a real Evolver replace the waves.
 - VCM (each voice its own analog character), MPE, the phone remote, a manual and tooltips built in.
 - Windows VST3 and CLAP, Mac VST3, AU, CLAP and Standalone with installer, Linux VST3, LV2, CLAP and Standalone.
-
