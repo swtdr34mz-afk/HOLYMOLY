@@ -668,7 +668,8 @@ static juce::Image makeCoat(float sc)
             float dy = h[(size_t)(((y + 1) % T) * T + x)] - h[(size_t)(((y + T - 1) % T) * T + x)];
             float nx = -dx * k, ny = -dy * k, nl = std::sqrt(nx * nx + ny * ny + 1.0f);
             float v = (nx * lx + ny * ly + lz) / nl - lz + (rnd.nextFloat() - 0.5f) * 0.05f;
-            Colour c = v > 0.0f ? Colour(0xffe8e6e0).withAlpha(soft * jmin(0.045f, v * 0.13f)) : Colours::black.withAlpha(soft * jmin(0.45f, -v * 0.8f));
+            /* (a fine satin coat: the grain felt more than seen - never a crinkle or a stone) */
+            Colour c = v > 0.0f ? Colour(0xffe8e6e0).withAlpha(soft * jmin(0.04f, v * 0.11f)) : Colours::black.withAlpha(soft * jmin(0.28f, -v * 0.5f));
             bd.setPixelColour(x, y, c);
         }
     return im;
@@ -1239,4 +1240,84 @@ void drawSkinLight(juce::Graphics &g, juce::Rectangle<float> r, const std::vecto
         g.fillEllipse(x, y, sz, sz * (0.7f + 0.5f * rnd.nextFloat()));
     }
 }
+/* ------------------------------------------------------------------------------- the wear --- */
+/* a knob's own life (cap: its cap's square; seed: its place): how much it is turned - most a little, a few a lot -
+ * shows as the thumb's shine on its top, grime in the knurling, dust on the ones left alone, a fluff at its seat;
+ * and each cap a hair lighter or darker than the next (no two moulded alike) */
+void drawKnobWear(juce::Graphics &g, juce::Rectangle<float> cap, int seed)
+{
+    using namespace juce;
+    Random rnd(seed * 7919 + 17);
+    const Point<float> c = cap.getCentre();
+    const float R = cap.getWidth() * 0.5f, rk = R * 0.80f, band = R * 0.18f;
+    const float used = 0.05f + 0.95f * std::pow(rnd.nextFloat(), 1.6f), dusty = (1.0f - used) * (0.4f + 0.6f * rnd.nextFloat());
+    {   /* its moulding: a shade of its own */
+        float t = rnd.nextFloat() - 0.5f;
+        g.setColour(t > 0 ? Colours::white.withAlpha(0.045f * t) : Colours::black.withAlpha(-0.12f * t));
+        g.fillEllipse(Rectangle<float>(rk * 2.0f, rk * 2.0f).withCentre(c));
+    }
+    {   /* the thumb's shine on the top */
+        auto p = c.getPointOnCircumference(rk * 0.42f, rnd.nextFloat() * 6.283f);
+        g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.09f * used), p.x, p.y, Colours::white.withAlpha(0.0f), p.x + rk * 0.7f, p.y, true));
+        g.fillEllipse(Rectangle<float>(rk * 1.4f, rk * 1.4f).withCentre(p));
+    }
+    for (int i = 0, n = 1 + (int)(used * 5.0f); i < n; i++) {   /* skin left on it: faint smudges */
+        auto p = c.getPointOnCircumference(rk * (0.2f + 0.6f * rnd.nextFloat()), rnd.nextFloat() * 6.283f);
+        float w = rk * (0.25f + 0.3f * rnd.nextFloat());
+        g.setGradientFill(ColourGradient(Colour(0xffb8b0a6).withAlpha(0.035f + 0.035f * rnd.nextFloat()), p.x, p.y, Colour(0xffb8b0a6).withAlpha(0.0f), p.x + w * 0.5f, p.y, true));
+        g.fillEllipse(Rectangle<float>(w, w * 0.6f).withCentre(p));
+    }
+    for (int i = 0, n = (int)(10 + 26 * used + 26 * dusty); i < n; i++) {   /* grime in the knurling, dust on its edge */
+        float a = rnd.nextFloat() * 6.283f, rr = rk + band * (0.05f + 0.9f * rnd.nextFloat());
+        auto p = c.getPointOnCircumference(rr, a);
+        bool dust = rnd.nextFloat() < 0.25f + 0.55f * dusty;
+        g.setColour(dust ? Colour(0xffc4bfb4).withAlpha(0.14f + 0.22f * rnd.nextFloat()) : Colours::black.withAlpha(0.3f + 0.25f * used));
+        float sz = 0.35f + rnd.nextFloat() * (dust ? 0.8f : 1.1f);
+        g.fillEllipse(p.x - sz * 0.5f, p.y - sz * 0.5f, sz, sz);
+    }
+    if (dusty > 0.25f) {   /* a fine fluff caught at the top's edge */
+        float a = rnd.nextFloat() * 6.283f;
+        Path fl;
+        fl.addCentredArc(c.x, c.y, rk * 1.01f, rk * 1.01f, 0.0f, a, a + 0.3f + 0.5f * rnd.nextFloat(), true);
+        g.setColour(Colour(0xffc9c4b8).withAlpha(0.16f * dusty + 0.05f));
+        g.strokePath(fl, PathStrokeType(0.5f));
+    }
+    if (used > 0.7f && rnd.nextFloat() < 0.5f) {   /* a hairline scuff on a busy one */
+        auto p = c.getPointOnCircumference(rk * 0.5f * rnd.nextFloat(), rnd.nextFloat() * 6.283f);
+        float ang = rnd.nextFloat() * 6.283f, len = rk * (0.2f + 0.3f * rnd.nextFloat());
+        g.setColour(Colours::white.withAlpha(0.08f));
+        g.drawLine(p.x, p.y, p.x + std::cos(ang) * len, p.y + std::sin(ang) * len, 0.45f);
+    }
+}
+
+/* a key's: its rubber worn smooth in the middle (a faint shine), grime at its foot, now and then a scuff */
+void drawButtonWear(juce::Graphics &g, juce::Rectangle<float> face, int seed)
+{
+    using namespace juce;
+    Random rnd(seed * 104729 + 5);
+    const float used = 0.1f + 0.9f * std::pow(rnd.nextFloat(), 1.5f);
+    Graphics::ScopedSaveState st(g);
+    Path pill;
+    pill.addRoundedRectangle(face, face.getHeight() * 0.5f);
+    g.reduceClipRegion(pill);
+    auto c = face.getCentre().translated((rnd.nextFloat() - 0.5f) * face.getWidth() * 0.3f, (rnd.nextFloat() - 0.4f) * face.getHeight() * 0.2f);
+    float rr = face.getWidth() * (0.25f + 0.15f * rnd.nextFloat());
+    g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.10f * used), c.x, c.y, Colours::white.withAlpha(0.0f), c.x + rr, c.y, true));
+    g.fillEllipse(Rectangle<float>(rr * 2.0f, rr * 1.2f).withCentre(c));
+    g.setGradientFill(ColourGradient(Colours::black.withAlpha(0.0f), 0.0f, face.getBottom() - face.getHeight() * 0.35f, Colours::black.withAlpha(0.16f * used), 0.0f, face.getBottom(), false));
+    g.fillRect(face.withTop(face.getBottom() - face.getHeight() * 0.35f));
+    for (int i = 0, n = 3 + (int)(6.0f * (1.0f - used)); i < n; i++) {   /* dust in its seam */
+        float x = face.getX() + face.getWidth() * rnd.nextFloat(), y = rnd.nextFloat() < 0.5f ? face.getY() + 0.8f : face.getBottom() - 0.8f;
+        g.setColour(Colour(0xffc4bfb4).withAlpha(0.12f + 0.15f * rnd.nextFloat()));
+        g.fillEllipse(x, y - 0.4f, 0.7f, 0.7f);
+    }
+    if (rnd.nextFloat() < 0.3f * used + 0.08f) {
+        float x = face.getX() + face.getWidth() * (0.2f + 0.6f * rnd.nextFloat()), y = face.getY() + face.getHeight() * (0.3f + 0.4f * rnd.nextFloat());
+        float len = 2.0f + rnd.nextFloat() * 4.0f, ang = (rnd.nextFloat() - 0.5f) * 1.2f;
+        g.setColour(Colours::white.withAlpha(0.12f));
+        g.drawLine(x, y, x + std::cos(ang) * len, y + std::sin(ang) * len, 0.5f);
+    }
+}
+
 } // namespace rvui
+

@@ -801,16 +801,16 @@ void Panel::build()
         lcd->setBounds(1392, 36, 196, 58);
         lcd->onClick = [this, lcd](const juce::MouseEvent &) { programMenu(lcd->getScreenBounds()); };
         lcd->onWheel = [this](int d) { stepProgram(-d); };
-        button(1316, 132, [this] { stepProgram(-1); }, [] { return false; }, "- / NO");
-        button(1384, 132, [this] { stepProgram(1); }, [] { return false; }, "+ / YES");
-        button(1452, 132, [this] { proc.setCompare(!proc.compare); }, [this] { return proc.compare; }, "COMPARE");
-        button(1520, 132, [this] { writeDialog(); }, [] { return false; }, "WRITE");
+        button(1320, 132, [this] { stepProgram(-1); }, [] { return false; }, "- / NO");
+        button(1382, 132, [this] { stepProgram(1); }, [] { return false; }, "+ / YES");
+        button(1444, 132, [this] { proc.setCompare(!proc.compare); }, [this] { return proc.compare; }, "COMPARE");
+        button(1506, 132, [this] { writeDialog(); }, [] { return false; }, "WRITE");
         auto *gl = button(1568, 132, {}, [] { return false; }, "GLOBAL");
         gl->setPress([this, gl] { globalsMenu(gl->getScreenBounds()); });
         /* KEY MODE: POLY, MONO, UNISON 1, UNISON 2 (as the Poly Evolver's combo part keys do in program mode) */
         const char *km[4] = {"POLY", "MONO", "UNI 1", "UNI 2"};
         for (int i = 0; i < 4; i++)
-            button(1316.0f + 68.0f * (float)i, 206, [this, i] { int v = proc.value(P_KEYMODE); proc.setValue(P_KEYMODE, i * NKEYPRIO + v % NKEYPRIO); touch(P_KEYMODE); },
+            button(1320.0f + 62.0f * (float)i, 206, [this, i] { int v = proc.value(P_KEYMODE); proc.setValue(P_KEYMODE, i * NKEYPRIO + v % NKEYPRIO); touch(P_KEYMODE); },
                    [this, i] { return proc.value(P_KEYMODE) / NKEYPRIO == i; }, km[i])->param = P(P_KEYMODE);
     }
     /* ---- MISC PARAMETERS: SELECT (a line of the list, lit), VALUE */
@@ -910,6 +910,10 @@ void Panel::build()
         auto *hs = glob("host_sync");
         button(1584, 652, [this, hs] { hs->beginChangeGesture(); hs->setValueNotifyingHost(hs->getValue() > 0.5f ? 0.0f : 1.0f); hs->endChangeGesture(); touchGlobal(hs); },
                [hs] { return hs->getValue() > 0.5f; }, "HOST SYNC")->param = [hs] { return hs; };
+        /* PHONE: the phone remote's QR code (lit while the remote is on); the ? beside it */
+        button(1650, 748, [this] { if (onStudio) onStudio(); }, [] { return false; }, "STUDIO");
+        auto *ph = button(1722, 748, {}, [this] { return proc.remote.isEnabled(); }, "PHONE");
+        ph->setPress([this, ph] { proc.remote.showPanel(*this, ph->getBounds()); });
         auto *k = add<Knob>([glob] { return glob("volume"); }, [this](juce::RangedAudioParameter *q) { touchGlobal(q); });
         place(k, 1744, 648, 84, 84);
         k->label = "MASTER VOLUME";
@@ -1033,16 +1037,16 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
         g.setColour(Colours::white.withAlpha(0.10f));
         g.drawLine(o.getX() + 5.0f, o.getBottom() + 0.7f, o.getRight() - 5.0f, o.getBottom() + 0.7f, 1.0f);
         const char *k1[5] = {"- / NO", "+ / YES", "COMPARE", "WRITE", "GLOBAL"};
-        const float x1[5] = {1316, 1384, 1452, 1520, 1568};
+        const float x1[5] = {1320, 1382, 1444, 1506, 1568};
         for (int i = 0; i < 5; i++)
             under(x1[i], 132, k1[i], 21.0f);
         const char *km[4] = {"POLY", "MONO", "UNI 1", "UNI 2"};
         for (int i = 0; i < 4; i++)
-            under(1316.0f + 68.0f * (float)i, 206, km[i], 21.0f);
-        legend(1418, 182, "KEY MODE", 9.5f);
+            under(1320.0f + 62.0f * (float)i, 206, km[i], 21.0f);
+        legend(1413, 182, "KEY MODE", 9.5f);
         g.setColour(col::line);
-        g.drawLine(1300, 182, 1384, 182, 1.0f);
-        g.drawLine(1452, 182, 1534, 182, 1.0f);
+        g.drawLine(1304, 182, 1378, 182, 1.0f);
+        g.drawLine(1448, 182, 1522, 182, 1.0f);
     }
     /* ---- MISC PARAMETERS */
     sec(1604, B1T, 1846, B1B, "MISC PARAMETERS");
@@ -1146,8 +1150,10 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
             small({1514.0f, 627.0f + 16.7f * (float)i, 30.0f, 16.0f}, vn[i], Justification::centredLeft, 8.5f);
     }
     under(1584, 652, "HOST SYNC", 21.0f);
+    under(1722, 748, "PHONE", 21.0f);
+    under(1650, 748, "STUDIO", 21.0f);
     under(1744, 648, "MASTER VOLUME", 46.0f);
-    drawTag(g, Rectangle<float>(1500.0f, 718.0f, 150.0f, 40.0f));
+    drawTag(g, Rectangle<float>(1424.0f, 718.0f, 150.0f, 40.0f));
 
     for (float x : {WOOD + 12.0f, (float)W - WOOD - 12.0f})
         for (float y : {9.0f, (float)H - 9.0f})
@@ -1167,9 +1173,15 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
         auto bb = c->getBounds().toFloat();
         if (auto *kn = dynamic_cast<Knob *>(c)) {
             drawKnobScale(g, bb, kn->isBipolar());
-            rvart::knobBody(g, Knob::capOf(bb), seed++, rvart::BLACK);
-        } else if (dynamic_cast<Btn *>(c) != nullptr)
-            rvart::buttonBody(g, Btn::capOf(bb), 3, false, seed++);
+            rvart::knobBody(g, Knob::capOf(bb), seed, rvart::BLACK);
+            drawKnobWear(g, Knob::capOf(bb), seed++ * 13 + (int)bb.getX());
+        } else if (dynamic_cast<Btn *>(c) != nullptr) {
+            /* (keys a hair off true: none sits exactly like the next) */
+            juce::Random jr(seed * 31 + 7);
+            auto cb = Btn::capOf(bb).translated((jr.nextFloat() - 0.5f) * 0.9f, (jr.nextFloat() - 0.5f) * 0.7f);
+            rvart::buttonBody(g, cb, 3, false, seed);
+            drawButtonWear(g, cb.reduced(1.0f), seed++ * 17 + (int)bb.getY());
+        }
     }
 }
 
