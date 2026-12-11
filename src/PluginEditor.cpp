@@ -826,19 +826,19 @@ void Panel::build()
         /* KEY MODE: POLY, MONO, UNISON 1, UNISON 2 (as the Poly Evolver's combo part keys do in program mode) */
         const char *km[4] = {"POLY", "MONO", "UNI 1", "UNI 2"};
         for (int i = 0; i < 4; i++)
-            button(1320.0f + 62.0f * (float)i, 206, [this, i] { int v = proc.value(P_KEYMODE); proc.setValue(P_KEYMODE, i * NKEYPRIO + v % NKEYPRIO); touch(P_KEYMODE); },
+            button(1351.0f + 62.0f * (float)i, 206, [this, i] { int v = proc.value(P_KEYMODE); proc.setValue(P_KEYMODE, i * NKEYPRIO + v % NKEYPRIO); touch(P_KEYMODE); },
                    [this, i] { return proc.value(P_KEYMODE) / NKEYPRIO == i; }, km[i])->param = P(P_KEYMODE);
     }
     /* ---- MISC PARAMETERS: SELECT (a line of the list, lit), VALUE */
     {
         auto *sel = add<Knob>(Knob::Target{}, nullptr);
-        place(sel, 1652, A1, KD, KD);
+        place(sel, 1680, A1, KD, KD);
         sel->steps = [this](int d) { miscSel = juce::jlimit(0, 7, miscSel + d); touch(miscParam(miscSel)); };
         sel->pos = [this] { return (float)miscSel / 7.0f; };
         sel->label = "SELECT";
-        sknob(1740, A1, [this] { return miscParam(miscSel); });
-        leds({1618, 148, 12, 92}, 4, [this](int i) { return miscSel == i ? 1.0f : 0.0f; }, [this](int i) { miscSel = i; touch(miscParam(i)); });
-        leds({1730, 148, 12, 92}, 4, [this](int i) { return miscSel == 4 + i ? 1.0f : 0.0f; }, [this](int i) { miscSel = 4 + i; touch(miscParam(4 + i)); });
+        sknob(1774, A1, [this] { return miscParam(miscSel); });
+        leds({1628, 148, 12, 92}, 4, [this](int i) { return miscSel == i ? 1.0f : 0.0f; }, [this](int i) { miscSel = i; touch(miscParam(i)); });
+        leds({1744, 148, 12, 92}, 4, [this](int i) { return miscSel == 4 + i ? 1.0f : 0.0f; }, [this](int i) { miscSel = 4 + i; touch(miscParam(4 + i)); });
     }
     /* ---- OSCILLATORS: 1-4, SYNC 2>1; FREQUENCY, FINE, SHAPE/PW, LEVEL; FM, RING MOD, SHAPE SEQ (3, 4), GLIDE */
     {
@@ -858,7 +858,7 @@ void Panel::build()
     knob(572, 460, P_EXTIN);
     /* ---- LOW PASS FILTER */
     {
-        const float X[6] = {664, 742, 820, 898, 976, 1054};
+        const float X[6] = {674, 750, 826, 902, 978, 1054};
         button(X[0], A2 - 4, toggle(P_LP_4POLE), isOn(P_LP_4POLE), "4/2 POLE")->param = P(P_LP_4POLE);
         const int top[5] = {P_LP_FREQ, P_LP_RES, P_LP_ENV, P_LP_VEL, P_LP_KEY}, bot[6] = {P_LP_ATT, P_LP_DEC, P_LP_SUS, P_LP_REL, P_LP_AUDIO, P_LP_SPLIT};
         for (int i = 0; i < 5; i++)
@@ -895,7 +895,7 @@ void Panel::build()
                [run] { return run->getValue() > 0.5f; }, "START/STOP")->param = [run] { return run; };
         button(212, C3 + 40, [this] { proc.command(HolyMolyProcessor::C_SEQ_RESET); }, [] { return false; }, "RESET");
         for (int i = 0; i < NSEQ; i++)
-            button(270, 572.0f + 34.0f * (float)i, [this, i] { seqSel = i; touch(P_SEQ1_DEST + i); }, [this, i] { return seqSel == i; },
+            button(270, 592.0f + 34.0f * (float)i, [this, i] { seqSel = i; touch(P_SEQ1_DEST + i); }, [this, i] { return seqSel == i; },
                    "SEQ " + juce::String(i + 1));
         for (int st = 0; st < NSTEP; st++) {
             float x = 346.0f + 74.0f * (float)(st % 8), y = st < 8 ? A3 - 4.0f : C3 - 4.0f;
@@ -906,12 +906,12 @@ void Panel::build()
     /* ---- DELAY: 1-3, TIME, FEEDBACK 1, AMOUNT, FEEDBACK 2 */
     {
         for (int i = 0; i < NTAP; i++)
-            button(958, 594.0f + 36.0f * (float)i, [this, i] { delaySel = i; touch(tapP(i, TAP_TIME)); }, [this, i] { return delaySel == i; },
+            button(984, 611.0f + 36.0f * (float)i, [this, i] { delaySel = i; touch(tapP(i, TAP_TIME)); }, [this, i] { return delaySel == i; },
                    "DELAY " + juce::String(i + 1));
-        sknob(1040, A3, [this] { return tapP(delaySel, TAP_TIME); });
-        sknob(1040, C3, [this] { return tapP(delaySel, TAP_AMT); });
-        knob(1122, A3, P_DFB1);
-        knob(1122, C3, P_DFB2);
+        sknob(1056, A3, [this] { return tapP(delaySel, TAP_TIME); });
+        sknob(1056, C3, [this] { return tapP(delaySel, TAP_AMT); });
+        knob(1138, A3, P_DFB1);
+        knob(1138, C3, P_DFB2);
     }
     knob(1260, (A3 + C3) * 0.5f, P_HACK);
     knob(1372, (A3 + C3) * 0.5f, P_VOICE_VOL);
@@ -1001,9 +1001,8 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
         g.setColour(col::legend);
         g.setFont(font(Face::logo, 44.0f).withExtraKerningFactor(0.02f));
         g.drawText("HOLYMOLY", Rectangle<float>(44.0f, 52.0f, 206.0f, 50.0f), Justification::centred, false);
-        g.setColour(col::amber);
-        g.setFont(font(Face::title, 11.0f * LG).withExtraKerningFactor(0.25f));
-        g.drawText("POLY", Rectangle<float>(48.0f, 36.0f, 120.0f, 18.0f), Justification::centredLeft, false);
+        /* the maker's logo over the name, where the Evolver prints "POLY" - in its colour */
+        drawTag(g, Rectangle<float>(41.0f, 31.0f, 160.0f, 22.0f), col::amber, RectanglePlacement::xLeft | RectanglePlacement::yMid);
         small({44, 106, 206, 16}, "ANALOG / DIGITAL  POLY SYNTH", Justification::centred, 8.0f);
         const char *tp[5] = {"-2", "-1", "0", "+1", "+2"};
         for (int i = 0; i < 5; i++)
@@ -1058,20 +1057,20 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
             under(x1[i], 132, k1[i], 21.0f);
         const char *km[4] = {"POLY", "MONO", "UNI 1", "UNI 2"};
         for (int i = 0; i < 4; i++)
-            under(1320.0f + 62.0f * (float)i, 206, km[i], 21.0f);
-        legend(1413, 182, "KEY MODE", 9.5f);
+            under(1351.0f + 62.0f * (float)i, 206, km[i], 21.0f);
+        legend(1444, 182, "KEY MODE", 9.5f);
         g.setColour(col::line);
-        g.drawLine(1304, 182, 1378, 182, 1.0f);
-        g.drawLine(1448, 182, 1522, 182, 1.0f);
+        g.drawLine(1330, 182, 1404, 182, 1.0f);
+        g.drawLine(1484, 182, 1558, 182, 1.0f);
     }
     /* ---- MISC PARAMETERS */
     sec(1604, B1T, 1846, B1B, "MISC PARAMETERS");
-    under(1652, A1, "SELECT");
-    under(1740, A1, "VALUE");
+    under(1680, A1, "SELECT");
+    under(1774, A1, "VALUE");
     {
         const char *l[8] = {"Trigger Select", "Key Mode", "Key Off/Xpose", "Pitch Wheel Range", "Osc Slop", "Input Mode", "Env Shape", "Input Hack"};
         for (int i = 0; i < 8; i++)
-            small({(i < 4 ? 1640.0f : 1752.0f), 148.0f + 23.0f * (float)(i % 4), i < 4 ? 104.0f : 90.0f, 23.0f}, l[i], Justification::centredLeft, 8.5f);
+            small({(i < 4 ? 1650.0f : 1766.0f), 148.0f + 23.0f * (float)(i % 4), i < 4 ? 104.0f : 90.0f, 23.0f}, l[i], Justification::centredLeft, 8.5f);
     }
     /* ---- OSCILLATORS */
     sec(40, B2T, 510, B2B, "OSCILLATORS");
@@ -1101,7 +1100,7 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
     /* ---- LOW PASS FILTER */
     sec(634, B2T, 1094, B2B, "LOW PASS FILTER");
     {
-        const float X[6] = {664, 742, 820, 898, 976, 1054};
+        const float X[6] = {674, 750, 826, 902, 978, 1054};
         under(X[0], A2 - 4, "4/2 POLE", 21.0f);
         const char *top[5] = {"FREQUENCY", "RESONANCE", "ENV AMOUNT", "VELOCITY", "KEY AMOUNT"},
                    *bot[6] = {"ATTACK", "DECAY", "SUSTAIN", "RELEASE", "AUDIO MOD", "L/R SPLIT"};
@@ -1140,7 +1139,7 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
     under(146, C3 + 40, "START/STOP", 20.0f);
     under(212, C3 + 40, "RESET", 20.0f);
     for (int i = 0; i < NSEQ; i++)
-        small(C(250, 572.0f + 34.0f * (float)i, 14, 14), String(i + 1), Justification::centred, 10.0f);
+        small(C(250, 592.0f + 34.0f * (float)i, 14, 14), String(i + 1), Justification::centred, 10.0f);
     for (int st = 0; st < NSTEP; st++) {
         float x = 346.0f + 74.0f * (float)(st % 8), y = st < 8 ? A3 - 4.0f : C3 - 4.0f;
         small(C(x - 6.0f, y + 33.0f, 24, 14), String(st + 1), Justification::centred, 10.0f);
@@ -1148,11 +1147,11 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
     /* ---- DELAY, OUTPUT HACK, VOICE VOL */
     sec(930, B3T, 1196, B3B, "DELAY");
     for (int i = 0; i < NTAP; i++)
-        small(C(938, 594.0f + 36.0f * (float)i, 14, 14), String(i + 1), Justification::centred, 10.0f);
-    under(1040, A3, "TIME");
-    under(1040, C3, "AMOUNT");
-    under(1122, A3, "FEEDBACK 1");
-    under(1122, C3, "FEEDBACK 2");
+        small(C(960, 611.0f + 36.0f * (float)i, 14, 14), String(i + 1), Justification::centred, 10.0f);
+    under(1056, A3, "TIME");
+    under(1056, C3, "AMOUNT");
+    under(1138, A3, "FEEDBACK 1");
+    under(1138, C3, "FEEDBACK 2");
     sec(1208, B3T, 1312, B3B, "OUTPUT HACK");
     under(1260, (A3 + C3) * 0.5f, "AMOUNT");
     sec(1324, B3T, 1420, B3B, "VOICE VOL");

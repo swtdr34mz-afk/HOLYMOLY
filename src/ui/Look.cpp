@@ -532,7 +532,9 @@ void drawSection(juce::Graphics &g, juce::Rectangle<float> r, const juce::String
         /* HOLYMOLY: the Evolver's sections - a printed field of the second colour, its fine light outline, the name
            inside at the upper left */
         auto tf = font(Face::title, 14.0f).withExtraKerningFactor(0.08f);
-        auto nm = Rectangle<float>(r.getX() + 12.0f, r.getY() + 5.0f, textWidth(tf, title) + 6.0f, 18.0f);
+        const float tw5 = textWidth(tf, title) + 6.0f;
+        /* (a narrow one-knob section: its name in the middle, over its knob) */
+        auto nm = Rectangle<float>(r.getWidth() < 130.0f ? r.getCentreX() - tw5 * 0.5f : r.getX() + 12.0f, r.getY() + 5.0f, tw5, 18.0f);
         if (title.isNotEmpty())
             szoom::record(r, nm);
         Path p;
@@ -1177,13 +1179,14 @@ void drawSeg7(juce::Graphics &g, juce::Rectangle<float> r, const juce::String &t
     drawGlass(g, r.reduced(1.0f), 2.0f);
 }
 
-void drawTag(juce::Graphics &g, juce::Rectangle<float> r)
+void drawTag(juce::Graphics &g, juce::Rectangle<float> r) { drawTag(g, r, col::legend, juce::RectanglePlacement::centred); }
+void drawTag(juce::Graphics &g, juce::Rectangle<float> r, juce::Colour c, juce::RectanglePlacement place)
 {
     const juce::Image &tag = get().tag;
     if (tag.isNull())
         return;
-    auto fit = juce::RectanglePlacement(juce::RectanglePlacement::centred).appliedTo(tag.getBounds().toFloat(), r);
-    g.setColour(col::legend);
+    auto fit = place.appliedTo(tag.getBounds().toFloat(), r);
+    g.setColour(c);
     g.drawImage(tag, fit, juce::RectanglePlacement::stretchToFit, true);
 }
 

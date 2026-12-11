@@ -71,6 +71,7 @@ void drawMaple(juce::Graphics &, juce::Rectangle<float> r, int seed);
  * when the text has a '.') */
 void drawSeg7(juce::Graphics &, juce::Rectangle<float> r, const juce::String &text, int n, float level = 1.0f);
 void drawTag(juce::Graphics &, juce::Rectangle<float> r);
+void drawTag(juce::Graphics &, juce::Rectangle<float> r, juce::Colour c, juce::RectanglePlacement place);   /* (in a colour, placed) */
 /* a display's glass: the lamp's soft blur in it, lighter at the top, the bezel's shadow at the bottom */
 void drawKnobWear(juce::Graphics &, juce::Rectangle<float> cap, int seed);     /* (each knob its own life) */
 void drawButtonWear(juce::Graphics &, juce::Rectangle<float> face, int seed);
