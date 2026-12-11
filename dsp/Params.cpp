@@ -173,6 +173,33 @@ static int unitText(int p, int v, char *out, int n)
     return 0;
 }
 
+std::string tipName(int p)
+{
+    if (p < 0 || p >= NPARAM)
+        return {};
+    std::string n = PARAMS[p].name, sec;
+    auto strip = [&](const char *pre) { size_t l = std::strlen(pre); if (n.compare(0, l, pre) == 0) n = n.substr(l); };
+    if (p < P_OSC_END || p == P_SYNC) { sec = "OSCILLATORS"; if (n.compare(0, 4, "Osc ") == 0 && n.size() > 6) n = n.substr(6); }
+    else if (p == P_NOISE) { sec = "NOISE"; n = "LEVEL"; }
+    else if (p == P_EXTIN) { sec = "EXTERNAL IN"; n = "LEVEL"; }
+    else if (p >= P_LP_4POLE && p <= P_LP_SPLIT) { sec = "LOW PASS FILTER"; strip("LP "); }
+    else if (p >= P_VCA_LEVEL && p <= P_PAN) { sec = "AMPLIFIER"; if (p != P_VCA_LEVEL) strip("VCA "); }
+    else if (p == P_HP_FREQ || p == P_HP_PRE) { sec = "HP FILTER"; strip("HP "); }
+    else if (p == P_FB_FREQ || p == P_FB_LEVEL || p == P_FB_GRUNGE) { sec = "TUNED FEEDBACK"; strip("Feedback "); }
+    else if (p == P_DIST) { sec = "DISTORTION"; n = "AMOUNT"; }
+    else if (p == P_DIST_PRE) { sec = "DISTORTION"; n = "PRE/POST"; }
+    else if (p >= P_TAP1 && p <= P_DFB2) { sec = "DELAY"; strip("Delay "); if (p < P_TAP_END) n = n.substr(2); }
+    else if (p == P_HACK) { sec = "OUTPUT HACK"; n = "AMOUNT"; }
+    else if (p == P_VOICE_VOL) { sec = "VOICE VOL"; n = "LEVEL"; }
+    else if (p >= P_E3_DEST && p <= P_E3_REL) { sec = "ENVELOPE 3"; strip("Env 3 "); }
+    else if (p >= P_LFO1 && p < P_LFO_END) { sec = "LFOS"; n = n.substr(6); }
+    else if (p >= P_MOD1 && p < P_MOD_END) { sec = "MODULATORS"; n = n.substr(6); }
+    else if (p >= P_FIX1 && p < P_FIX_END) { sec = "MODULATORS"; n = (p - P_FIX1) % FIX_N == FIX_AMT ? "AMOUNT" : "DESTINATION"; }
+    else if (p >= P_BPM) { sec = "SEQUENCER"; if (p >= P_STEP1) n = "1-16"; else if (p >= P_SEQ1_DEST) n = "DESTINATION"; }
+    else { sec = "MISC PARAMETERS"; n = "VALUE"; }
+    return sec + " " + n;
+}
+
 void paramText(int p, int v, char *out, int n)
 {
     if (p >= 0 && p < NPARAM && n > 24) {

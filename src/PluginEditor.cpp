@@ -1256,10 +1256,16 @@ HolyMolyEditor::HolyMolyEditor(HolyMolyProcessor &p) : AudioProcessorEditor(&p),
     tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
         juce::ignoreUnused(c, pt);
         swtd::Found f;
+        /* (a parameter's control: its name as the manual has it, section and label - the tooltip's line found) */
+        auto named = [this](swtd::Found x) {
+            for (int p = 0; x.param != nullptr && p < NPARAM; p++)
+                if (proc.param(p) == x.param) { x.label = juce::String(tipName(p)); break; }
+            return x;
+        };
         if (studio != nullptr && studio->isParentOf(&c))
-            return studio->tipAt(c, pt);
+            return named(studio->tipAt(c, pt));
         if (auto *k = dynamic_cast<Knob *>(&c)) f = k->tip(); else if (auto *k = dynamic_cast<Btn *>(&c)) f = k->tip(); else if (auto *k = dynamic_cast<Leds *>(&c)) f = k->tip();
-        return f;
+        return named(f);
     });
     showView(proc.uiView.load());
     if (welcome::pending("HOLYMOLY")) {

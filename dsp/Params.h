@@ -7,6 +7,7 @@
  * The sequencer's 4 x 16 steps are parameters too (the panel's sixteen knobs edit the selected row), so a host can
  * automate them and a program keeps them. */
 #pragma once
+#include <string>
 #include <cstdint>
 
 namespace hm
@@ -135,6 +136,8 @@ extern const char *const FIXED_NAME[NFIXED];
 constexpr int LFO_SYNC_N = 10, DLY_SYNC_N = 16;
 
 /* the value as the display shows it */
+/* a control's name as the manual has it ("LOW PASS FILTER FREQUENCY"): its section, then its label (the tooltips) */
+std::string tipName(int p);
 void paramText(int p, int v, char *out, int n);
 
 /* a whole program: its name and its parameters */
