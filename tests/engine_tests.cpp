@@ -224,6 +224,44 @@ int main()
             CHECK(std::strcmp(back[0].name, "Round Trip") == 0, "syx: the name came back as '%s'", back[0].name);
         }
     }
+    /* ---- a waveshape dump from an owner's Evolver: read back point for point, and played */
+    {
+        uint8_t raw[256];
+        for (int k = 0; k < 128; k++) {
+            int16_t v = (int16_t)std::lround(std::sin(2.0 * 3.14159265 * k / 128.0) * 2047.0) * 16;
+            raw[2 * k] = (uint8_t)(v & 0xff);
+            raw[2 * k + 1] = (uint8_t)((v >> 8) & 0xff);
+        }
+        std::vector<uint8_t> b = {0xF0, 0x01, 0x20, 0x01, 0x0A, 40};
+        for (int i = 0; i < 256; i += 7) {
+            uint8_t ms = 0;
+            int n = std::min(7, 256 - i);
+            for (int k = 0; k < n; k++) ms |= (uint8_t)(((raw[i + k] >> 7) & 1) << k);
+            b.push_back(ms);
+            for (int k = 0; k < n; k++) b.push_back((uint8_t)(raw[i + k] & 0x7f));
+        }
+        b.push_back(0xF7);
+        auto ws = importEvolverWaves(b.data(), b.size());
+        CHECK(ws.size() == 1 && ws[0].number == 40, "wave dump: not read");
+        if (ws.size() == 1) {
+            float err = 0.0f;
+            for (int k = 0; k < 128; k++) err = std::max(err, std::fabs(ws[0].data[k] - (float)std::sin(2.0 * 3.14159265 * k / 128.0)));
+            CHECK(err < 0.002f, "wave dump: off by %.4f", err);
+            Engine e;
+            e.prepare(sr);
+            e.setWave(40, ws[0].data);
+            Program p;
+            programInit(p);
+            p.p[oscP(0, OSC_LEVEL)] = 0;
+            p.p[oscP(1, OSC_LEVEL)] = 0;
+            p.p[oscP(2, OSC_LEVEL)] = 80;
+            p.p[oscP(2, OSC_SHAPE)] = 40;
+            e.setProgram(p);
+            e.noteOn(60, 0.8f);
+            auto r = play(e, 9600);
+            CHECK(r.peak > 0.01f && r.finite, "wave dump: osc 3 silent on it");
+        }
+    }
     /* ---- what a voice costs (16 voices, 48 kHz): a second of sound */
     {
         Engine e;

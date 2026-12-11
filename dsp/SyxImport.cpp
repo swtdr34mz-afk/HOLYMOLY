@@ -176,6 +176,29 @@ std::vector<Program> importEvolverSyx(const uint8_t *data, size_t size)
     return out;
 }
 
+std::vector<WaveDump> importEvolverWaves(const uint8_t *data, size_t size)
+{
+    std::vector<WaveDump> out;
+    for (size_t i = 0; i + 6 < size; i++) {
+        if (data[i] != 0xF0 || data[i + 1] != 0x01 || data[i + 2] != 0x20 || data[i + 4] != 0x0A)
+            continue;
+        size_t e = i + 1;
+        while (e < size && data[e] != 0xF7)
+            e++;
+        if (e >= size)
+            break;
+        uint8_t raw[256] = {};
+        unpack(data + i + 6, (int)(e - i - 6), raw, 256);
+        WaveDump w;
+        w.number = data[i + 5] & 0x7f;
+        for (int k = 0; k < 128; k++)
+            w.data[k] = (float)(int16_t)(uint16_t)(raw[2 * k] | (raw[2 * k + 1] << 8)) / 32768.0f;
+        out.push_back(w);
+        i = e;
+    }
+    return out;
+}
+
 std::vector<uint8_t> exportEvolverSyx(const Program &p, int bank, int program)
 {
     uint8_t raw[192];

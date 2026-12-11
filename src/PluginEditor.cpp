@@ -545,7 +545,7 @@ void Panel::globalsMenu(juce::Rectangle<int> screen)
     m.addItem(5, "Clock follows the host (HOST SYNC)", true, glob("host_sync")->getValue() > 0.5f);
     m.addItem(6, "MPE (each note its own bend, pressure, slide)", true, proc.mpeOn.load());
     m.addSeparator();
-    m.addItem(10, "Load Poly Evolver / Evolver programs (.syx) ...");
+    m.addItem(10, "Load Evolver programs or waves (.syx) ...");
     m.addItem(11, "Save this sound as an Evolver edit buffer (.syx) ...");
     m.addItem(12, "Show the HOLYMOLY folder");
     m.addSeparator();
@@ -624,7 +624,9 @@ void Panel::loadSyx()
             int n = self->proc.importSyx(f);
             if (n > 0 && self->proc.importedFirst >= 0)
                 self->proc.setCurrentProgram(self->proc.importedFirst);
-            self->say(n > 0 ? "Loaded " + juce::String(n) + (n == 1 ? " program" : " programs") : juce::String("No Evolver programs"));
+            int w = self->proc.importedWaves;
+            self->say(n > 0 ? "Loaded " + juce::String(n) + (n == 1 ? " program" : " programs")
+                      : w > 0 ? "Loaded " + juce::String(w) + (w == 1 ? " wave" : " waves") : juce::String("Nothing to load"));
         }
     });
 }
@@ -661,10 +663,13 @@ void Panel::filesDropped(const juce::StringArray &files, int, int)
     int total = 0;
     for (auto &f : files)
         if (f.endsWithIgnoreCase(".syx"))
+        {
             total += juce::jmax(0, proc.importSyx(juce::File(f)));
+            total += proc.importedWaves;
+        }
     if (total > 0 && proc.importedFirst >= 0)
         proc.setCurrentProgram(proc.importedFirst);
-    say(total > 0 ? "Loaded " + juce::String(total) + " programs" : juce::String("No Evolver programs"));
+    say(total > 0 ? "Loaded " + juce::String(total) + " programs/waves" : juce::String("Nothing to load"));
 }
 
 /* ------------------------------------------------------------------------------- the build --- */

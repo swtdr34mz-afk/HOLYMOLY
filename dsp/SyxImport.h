@@ -15,6 +15,13 @@
 #include <vector>
 namespace hm
 {
+/* WAVESHAPE DUMPS (F0 01 20 01 0A n <293 packed bytes> F7): 128 16-bit points each. An owner's Evolver sends any of
+ * its 128 waves, the VS's included - HOLYMOLY plays them in place of its own (it ships none of them) */
+struct WaveDump {
+    int number;               /* 0..127 (the Evolver's 1..128) */
+    float data[128];          /* -1..1 */
+};
+std::vector<WaveDump> importEvolverWaves(const uint8_t *data, size_t size);
 /* every program in the bytes, in order (a name dump right after a program names it); none: empty */
 std::vector<Program> importEvolverSyx(const uint8_t *data, size_t size);
 /* SAVE SYX: a program as an edit buffer dump (program < 0: the hardware plays it, overwrites nothing) or as a program

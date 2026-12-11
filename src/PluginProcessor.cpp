@@ -52,6 +52,7 @@ HolyMolyProcessor::HolyMolyProcessor()
     /* a new player: the welcome card at the first start (one who has used it before: none) */
     welcome::firstRun("HOLYMOLY", winsize::file("HOLYMOLY").existsAsFile());
     loadUserPrograms();
+    loadWaves();
     live = FACTORY[0];
     applyProgram(FACTORY[0], true);
     setupRemote();
@@ -272,14 +273,72 @@ bool HolyMolyProcessor::exportSyx(const juce::File &syx) const
     return syx.replaceWithData(bytes.data(), bytes.size());
 }
 
+void HolyMolyProcessor::loadWaves()
+{
+    juce::MemoryBlock mb;
+    auto f = programFolder().getParentDirectory().getChildFile("Waves.syx");
+    if (f.existsAsFile() && f.loadFileAsData(mb)) {
+        juce::SpinLock::ScopedLockType lock(progLock);
+        userWaves = importEvolverWaves((const uint8_t *)mb.getData(), mb.getSize());
+    }
+    wavesPending.store(true);
+}
+
+void HolyMolyProcessor::saveWaves()
+{
+    std::vector<uint8_t> out;
+    {
+        juce::SpinLock::ScopedLockType lock(progLock);
+        for (auto &w : userWaves) {
+            uint8_t raw[256];
+            for (int k = 0; k < 128; k++) {
+                int16_t v = (int16_t)juce::jlimit(-32768, 32767, (int)std::lround(w.data[k] * 32768.0f));
+                raw[2 * k] = (uint8_t)(v & 0xff);
+                raw[2 * k + 1] = (uint8_t)((v >> 8) & 0xff);
+            }
+            out.insert(out.end(), {0xF0, 0x01, 0x20, 0x01, 0x0A, (uint8_t)(w.number & 0x7f)});
+            for (int i = 0; i < 256; i += 7) {
+                uint8_t ms = 0;
+                int n = juce::jmin(7, 256 - i);
+                for (int k = 0; k < n; k++)
+                    ms |= (uint8_t)(((raw[i + k] >> 7) & 1) << k);
+                out.push_back(ms);
+                for (int k = 0; k < n; k++)
+                    out.push_back((uint8_t)(raw[i + k] & 0x7f));
+            }
+            out.push_back(0xF7);
+        }
+    }
+    auto f = programFolder().getParentDirectory().getChildFile("Waves.syx");
+    f.getParentDirectory().createDirectory();
+    f.replaceWithData(out.data(), out.size());
+}
+
 int HolyMolyProcessor::importSyx(const juce::File &syx)
 {
     juce::MemoryBlock mb;
     if (!syx.loadFileAsData(mb))
         return -1;
+    /* waveshape dumps from an owner's Evolver: they take their places */
+    {
+        auto ws = importEvolverWaves((const uint8_t *)mb.getData(), mb.getSize());
+        importedWaves = (int)ws.size();
+        if (!ws.empty()) {
+            {
+                juce::SpinLock::ScopedLockType lock(progLock);
+                for (auto &w : ws) {
+                    userWaves.erase(std::remove_if(userWaves.begin(), userWaves.end(), [&](const WaveDump &u) { return u.number == w.number; }),
+                                    userWaves.end());
+                    userWaves.push_back(w);
+                }
+            }
+            saveWaves();
+            wavesPending.store(true);
+        }
+    }
     auto progs = importEvolverSyx((const uint8_t *)mb.getData(), mb.getSize());
     if (progs.empty())
-        return -1;
+        return importedWaves > 0 ? 0 : -1;
     auto folder = programFolder();
     folder.createDirectory();
     auto stem = juce::File::createLegalFileName(syx.getFileNameWithoutExtension()).substring(0, 40);
@@ -415,6 +474,14 @@ void HolyMolyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mid
         engine.setProgram(p);
         for (int i = 0; i < NPARAM; i++)
             sent[i] = p.p[i];
+    }
+    /* an owner's waves, when they came */
+    if (wavesPending.exchange(false)) {
+        juce::SpinLock::ScopedLockType lock(progLock);
+        for (int n = 0; n < 128; n++)
+            engine.setWave(n, nullptr);
+        for (auto &w : userWaves)
+            engine.setWave(w.number, w.data);
     }
     /* the parameters, when they change */
     for (int i = 0; i < NPARAM; i++) {

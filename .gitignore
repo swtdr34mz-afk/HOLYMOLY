@@ -4,3 +4,4 @@ build/
 .vs/
 mpc/build/
 *.pkg
+build-tests/

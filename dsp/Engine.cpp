@@ -36,70 +36,161 @@ inline float wrap01(float p) { return p - std::floor(p); }
 inline float fastHz(float semi) { return 440.0f * std::exp2((semi - 69.0f) * (1.0f / 12.0f)); }
 
 /* the envelope times: 0..110 from a millisecond to about thirty seconds (expf: exact at the short end) */
-inline float envSeconds(float v) { return 0.0008f * std::exp(clampf(v, 0.0f, 120.0f) * 0.0955f); }
+inline float envSeconds(float v)
+{
+    v = clampf(v, 0.0f, 120.0f);
+    float t = 0.0006f + 3.0f * std::pow(v / 99.0f, 2.8f);
+    return v > 99.0f ? t * (1.0f + (v - 99.0f) * 0.12f) : t;
+}
 
 /* ---------------------------------------------------------------------- the digital waves --- */
-/* HOLYMOLY's own 128 single cycles (not the VS's): harmonic recipes - spectra falling off in different ways, formant
- * humps, odd and even series, sync-like sweeps, folded and clipped shapes, a few stepped ones - each normalised and
- * quantised to 12 bits as the VS-style oscillators were. 95 is blank, 96 its own, 97..128 the first 32 again. */
+/* HOLYMOLY's own 128 single cycles, drawn by the names the Evolver's waves are known by (1 Sine, 2 Sawtooth, 3 Square,
+ * 4 WmBell ... - the Prophet VS's set, 32..126, in the same places), so programs and wave sequences land on the same
+ * kind of sound. None of the VS's data is in here: each one is made from harmonics, formants or a shape. 128 points,
+ * 12 bits, read without smoothing (as the hardware: the grit up high). 95 is blank, 96 HOLYMOLY's own, 97..128 the
+ * first 32 again. */
 struct Waves {
     float t[NWAVES][WAVE_N + 1];
+    static void harm(float *d, std::initializer_list<std::pair<float, float>> hs, float phase = 0.0f)
+    {
+        for (int i = 0; i < WAVE_N; i++) {
+            float ph = (float)i / (float)WAVE_N, v = 0.0f;
+            int k = 0;
+            for (auto &h : hs)
+                v += h.second * std::sin(2.0f * PI * h.first * ph + phase * (float)(k++));
+            d[i] += v;
+        }
+    }
+    /* a spectrum: amp(n) for n = 1..N */
+    template <class F> static void spec(float *d, int N, F amp, float phase = 0.0f)
+    {
+        for (int i = 0; i < WAVE_N; i++) {
+            float ph = (float)i / (float)WAVE_N, v = 0.0f;
+            for (int n = 1; n <= N; n++)
+                v += amp(n) * std::sin(2.0f * PI * (float)n * ph + phase * (float)(n * n % 7));
+            d[i] += v;
+        }
+    }
+    /* vowel formants (Hz, with C3 as the note), their widths in harmonics */
+    static void formants(float *d, std::initializer_list<std::pair<float, float>> fs, float tilt = 1.0f)
+    {
+        spec(d, 48, [&](int n) {
+            float f = 261.6f * (float)n, a = 0.0f;
+            for (auto &fm : fs)
+                a += fm.second * std::exp(-0.5f * std::pow((f - fm.first) / (fm.first * 0.16f + 60.0f), 2.0f));
+            return a + 0.18f / std::pow((float)n, tilt + 0.6f);
+        });
+    }
+    static float saw(float p) { return 2.0f * (p - std::floor(p)) - 1.0f; }
+    static float sq(float p) { return (p - std::floor(p)) < 0.5f ? 1.0f : -1.0f; }
     Waves()
     {
-        uint32_t seed = 0x1234567u;
-        for (int w = 0; w < NWAVES; w++) {
+        std::memset(t, 0, sizeof t);
+        for (int w = 0; w < 96; w++) {
             float *d = t[w];
-            std::fill(d, d + WAVE_N + 1, 0.0f);
-            int k = w >= 96 ? w - 96 : w;     /* (97..128: the first 32) */
-            if (w == 94) {                     /* (wave 95: blank) */
-                continue;
+            auto fn = [&](auto f) { for (int i = 0; i < WAVE_N; i++) d[i] = f((float)i / (float)WAVE_N); };
+            const int no = w + 1;   /* (the Evolver's number) */
+            switch (no) {
+            case 1: harm(d, {{1, 1}}); break;                                                     /* Sine */
+            case 2: spec(d, 63, [](int n) { return 1.0f / (float)n; }); break;                    /* Sawtooth */
+            case 3: spec(d, 63, [](int n) { return n & 1 ? 1.0f / (float)n : 0.0f; }); break;    /* Square */
+            case 4: harm(d, {{1, 1}, {3, 0.55f}, {4, 0.35f}, {6, 0.22f}, {9, 0.12f}}); break;    /* WmBell */
+            case 5: harm(d, {{1, 1}, {2, 0.45f}, {5, 0.5f}, {8, 0.18f}}); break;                  /* RdBell */
+            case 6: harm(d, {{1, 0.8f}, {2, 0.6f}, {5, 0.6f}, {7, 0.35f}, {11, 0.2f}}); break;    /* R2Bell */
+            case 7: harm(d, {{1, 1}, {4, 0.6f}, {6, 0.4f}, {10, 0.25f}, {13, 0.15f}}); break;     /* W2Bell */
+            case 8: formants(d, {{2100, 1.0f}, {3400, 0.6f}}); harm(d, {{1, 0.6f}, {5, 0.3f}}); break;  /* FmtBell */
+            case 9: fn([](float p) { float s = 0; for (int n = 1; n < 30; n += 2) s += std::sin(2 * PI * n * p) / std::pow((float)n, 0.7f); return std::tanh(1.8f * s); }); break;  /* FzReed */
+            case 10: formants(d, {{500, 1.0f}, {850, 0.7f}}); break;                              /* FmtAOh */
+            case 11: formants(d, {{750, 1.0f}, {1200, 0.75f}, {2600, 0.2f}}); break;             /* FmtAhh */
+            case 12: fn([](float p) { return (p < 0.5f ? 4 * p - 1 : 3 - 4 * p) + 0.3f * std::sin(4 * PI * p) + 0.15f * std::sin(6 * PI * p); }); break;  /* TriPlus */
+            case 13: harm(d, {{1, 1}, {7, 0.5f}, {11, 0.4f}, {13, 0.35f}, {17, 0.2f}}); break;   /* DisBel */
+            case 14: fn([](float p) { return p < 0.12f ? 1.0f : -0.136f; }); break;               /* Pulse 1 */
+            case 15: fn([](float p) { return p < 0.05f ? 1.0f : -0.053f; }); break;               /* Pulse 2 */
+            case 16: spec(d, 39, [](int n) { return n & 1 ? 1.0f / std::sqrt((float)n) * (n > 5 && n < 15 ? 1.6f : 1.0f) : 0.0f; }); break;  /* Square Reed */
+            case 17: formants(d, {{320, 1.0f}, {800, 0.5f}}, 1.6f); break;                        /* Oohh */
+            case 18: formants(d, {{280, 1.0f}, {2300, 0.6f}, {3000, 0.3f}}); break;               /* Eehh */
+            case 19: harm(d, {{1, 0.5f}, {4, 1.0f}, {5, 0.9f}, {6, 0.8f}, {7, 0.4f}}); break;    /* FeedBack */
+            case 20: spec(d, 24, [](int n) { return (n <= 4 ? 1.0f : 0.6f) / std::pow((float)n, 1.6f) * (n % 8 == 0 ? 0.1f : 1.0f); }); break;  /* Piano1 */
+            case 21: harm(d, {{1, 1}, {2, 0.25f}, {7, 0.3f}, {14, 0.08f}}); break;                /* Electric Piano */
+            case 22: spec(d, 16, [](int n) { return n >= 5 && n <= 10 ? 0.8f : 0.15f / (float)n; }); break;  /* M.Harm */
+            case 23: spec(d, 24, [](int n) { return n >= 12 ? 0.5f : n == 1 ? 0.6f : 0.05f; }); break;      /* HiTop */
+            case 24: spec(d, 31, [](int n) { return n & 1 ? 1.0f / std::pow((float)n, 1.5f) : 0.15f / (float)n; }); break;  /* WmReed */
+            case 25: harm(d, {{3, 1.0f}, {5, 0.8f}}); break;                                      /* 3rd and 5th, no fundamental */
+            case 26: spec(d, 21, [](int n) { return n & 1 ? 1.0f / ((float)n * (float)n) * (n == 1 ? 0.6f : 1.4f) : 0.0f; }); break;  /* Hollow */
+            case 27: harm(d, {{1, 0.7f}, {2, 0.3f}, {7, 1.0f}, {14, 0.3f}}); break;               /* Heavy 7th */
+            case 28: harm(d, {{1, 1}, {2, 0.7f}, {4, 0.5f}, {5, 0.35f}, {8, 0.3f}}); break;       /* BelOrg */
+            case 29: harm(d, {{1, 1}, {14, 0.6f}, {28, 0.35f}}); break;                           /* BassBell */
+            case 30: harm(d, {{1, 1}, {6, 0.35f}, {7, 0.25f}}); break;                            /* Tine1 */
+            case 31: spec(d, 31, [](int n) { return n & 1 ? 1.0f / (float)n : 0.0f; }, 1.3f); break;  /* PhSQR */
+            case 32: harm(d, {{1, 0.8f}, {3, 0.6f}, {8, 0.45f}, {11, 0.35f}}); break;             /* Orient */
+            case 33: harm(d, {{1, 0.4f}, {4, 1.0f}, {8, 0.5f}}); break;                           /* HiPipe */
+            case 34: spec(d, 24, [](int n) { return 0.6f + 0.4f * std::sin((float)n * 1.7f); }, 0.9f); break;  /* Mass */
+            case 35: harm(d, {{1, 1}, {2, 0.6f}, {3, 0.5f}, {5, 0.35f}, {7, 0.3f}, {9, 0.25f}}); break;  /* ReedOrg */
+            case 36: formants(d, {{700, 0.8f}, {1150, 0.5f}}); harm(d, {{1, 0.5f}, {2, 0.4f}, {4, 0.3f}}); break;  /* OrgAhh */
+            case 37: harm(d, {{1, 1}, {2, 0.5f}, {3, 0.3f}}); break;                              /* MelOrg */
+            case 38: formants(d, {{1000, 0.7f}, {2400, 0.4f}}); harm(d, {{1, 0.6f}, {2, 0.5f}, {3, 0.4f}, {4, 0.3f}}); break;  /* FmtOrg */
+            case 39: harm(d, {{1, 1}, {3, 0.75f}, {5, 0.45f}, {7, 0.3f}, {9, 0.18f}, {11, 0.1f}}); break;  /* Clarinet */
+            case 40: formants(d, {{850, 1.0f}, {1250, 0.6f}, {2900, 0.35f}}); break;              /* AhhFem */
+            case 41: formants(d, {{650, 1.0f}, {1100, 0.65f}, {2500, 0.25f}}); break;             /* AhhHom */
+            case 42: formants(d, {{450, 1.0f}, {850, 0.6f}, {2300, 0.2f}}, 0.6f); break;         /* AhhBass */
+            case 43: formants(d, {{600, 1.0f}, {1050, 0.55f}, {2400, 0.3f}, {3200, 0.15f}}); break;  /* RegVox */
+            case 44: formants(d, {{550, 1.0f}, {900, 0.7f}, {2500, 0.3f}}); harm(d, {{2, 0.2f}}, 0.4f); break;  /* VOCAL 1 */
+            case 45: formants(d, {{400, 1.0f}, {1700, 0.5f}, {2600, 0.4f}}); harm(d, {{3, 0.2f}}, 1.1f); break;  /* VOCAL 2 */
+            case 46: formants(d, {{1000, 0.9f}, {1500, 0.7f}, {3300, 0.4f}}, 1.4f); break;        /* HiAhh */
+            case 47: spec(d, 24, [](int n) { return (n <= 3 ? 1.2f : 0.7f) / (float)n; }); break;    /* Bass */
+            case 48: spec(d, 40, [](int n) { return std::fabs(std::sin((float)n * PI * 0.21f)) / (float)n; }); break;  /* Guitar */
+            case 49: harm(d, {{1, 1}, {2, 0.4f}, {3, 0.25f}, {5, 0.15f}, {8, 0.08f}}); break;     /* Nice */
+            case 50: harm(d, {{1, 1}, {2, 0.15f}, {3, 0.35f}, {5, 0.1f}}); break;                 /* WoodWind */
+            case 51: spec(d, 24, [](int n) { return n >= 2 && n <= 5 ? 1.0f : 0.3f / (float)n; }); break;  /* Oboe */
+            case 52: spec(d, 30, [](int n) { return std::fabs(std::sin((float)n * PI / 7.0f)) / ((float)n * (float)n) * 3.0f; }); break;  /* Harp */
+            case 53: harm(d, {{1, 1}, {2, 0.12f}, {4, 0.06f}}); break;                            /* Pipe */
+            case 54: fn([](float p) { return std::round(std::sin(2 * PI * p) * 3.0f) / 3.0f; }); break;  /* Hack1 */
+            case 55: fn([](float p) { float s = saw(p) + 0.5f * sq(p * 3.0f); return std::round(s * 2.0f) / 2.0f; }); break;  /* Hack2 */
+            case 56: fn([](float p) { int k = (int)(p * 16.0f); return ((k * 7) % 5 - 2) * 0.5f; }); break;  /* Hack3 */
+            case 57: fn([](float p) { float s = std::sin(2 * PI * p); return s * s * s * s * s; }); break;  /* Pinch */
+            case 58: harm(d, {{1, 1}, {3, 0.4f}, {6, 0.45f}, {9, 0.3f}, {12, 0.15f}}); break;     /* BellHrm */
+            case 59: formants(d, {{700, 0.8f}, {1200, 0.5f}}); harm(d, {{1, 0.4f}, {7, 0.35f}, {11, 0.25f}}); break;  /* BellVox */
+            case 60: spec(d, 32, [](int n) { return n >= 8 && n <= 16 ? 0.6f : (n == 1 ? 0.7f : 0.04f); }); break;  /* Hi Harm */
+            case 61: spec(d, 39, [](int n) { return n & 1 ? (n > 7 ? 0.5f : 0.25f) / std::sqrt((float)n) : 0.0f; }); break;  /* Hi Reed */
+            case 62: harm(d, {{1, 1}, {3, 0.5f}, {5, 0.4f}, {6, 0.35f}, {9, 0.3f}, {13, 0.2f}}); break;  /* BellReed */
+            case 63: harm(d, {{1, 1}, {2, 0.08f}, {3, 0.05f}}); break;                            /* WmWhstl */
+            case 64: harm(d, {{1, 1}, {4, 0.45f}, {10, 0.2f}}); break;                            /* Wood */
+            case 65: harm(d, {{1, 1}, {2, 0.03f}}); break;                                        /* Pure */
+            case 66: harm(d, {{1, 1}, {2, 0.15f}, {3, 0.08f}}); break;                            /* Med Pure */
+            case 67: spec(d, 40, [](int n) { return n >= 10 ? 0.35f : (n == 1 ? 0.8f : 0.05f); }); break;  /* HiHarm */
+            case 68: harm(d, {{1, 1}, {2, 0.5f}, {3, 0.45f}, {5, 0.4f}, {8, 0.35f}, {12, 0.25f}, {17, 0.15f}}); break;  /* FullBell */
+            case 69: harm(d, {{1, 1}, {5, 0.5f}, {9, 0.3f}}); break;                              /* Bell */
+            case 70: fn([](float p) { float s = std::sin(2 * PI * p); return std::copysign(std::pow(std::fabs(s), 3.0f), s); }); break;  /* Pinch */
+            case 71: spec(d, 20, [](int n) { return n >= 6 && n <= 9 ? 1.0f : 0.1f; }, 0.7f); break;  /* Clustr */
+            case 72: fn([](float p) { float s = std::sin(2 * PI * p) + 0.4f * std::sin(4 * PI * p); return std::copysign(std::pow(std::fabs(s) / 1.3f, 3.0f), s); }); break;  /* M.Pinch */
+            case 73: formants(d, {{600, 1.0f}, {1000, 0.5f}}); fn([&](float p) { int i = (int)(p * WAVE_N); return d[i] * (0.4f + 0.6f * std::pow(std::fabs(std::sin(PI * p)), 4.0f)); }); break;  /* VoxPnch */
+            case 74: harm(d, {{1, 1}, {2, 0.6f}, {4, 0.4f}}); fn([&](float p) { int i = (int)(p * WAVE_N); return std::copysign(std::pow(std::fabs(d[i]) / 2.0f, 2.0f), d[i]); }); break;  /* OrgPnch */
+            case 75: formants(d, {{750, 1.0f}, {1200, 0.7f}}); fn([&](float p) { int i = (int)(p * WAVE_N); return std::copysign(std::pow(std::fabs(d[i]), 1.8f), d[i]); }); break;  /* AhhPnch */
+            case 76: harm(d, {{1, 1}, {2, 0.55f}, {3, 0.4f}, {4, 0.25f}, {6, 0.15f}, {8, 0.1f}}); break;  /* PnoOrg */
+            case 77: spec(d, 32, [](int n) { return 1.0f / (float)n * (n >= 3 && n <= 7 ? 1.8f : 1.0f); }); break;  /* BrReed */
+            case 78: spec(d, 32, [](int n) { return n == 1 ? 0.0f : 1.0f / (float)n; }); break;  /* NoFund */
+            case 79: spec(d, 31, [](int n) { return n & 1 ? 1.0f / (float)n : 0.35f / (float)n; }); break;  /* ReedHrm */
+            case 80: spec(d, 32, [](int n) { return n == 1 ? 0.15f : 1.0f / std::pow((float)n, 0.9f); }); break;  /* LiteFund */
+            case 81: harm(d, {{1, 1}, {2, 0.6f}, {3, 0.2f}, {4, 0.15f}}); break;                 /* MelOrg */
+            case 82: harm(d, {{1, 0.6f}, {5, 0.5f}, {8, 0.6f}, {11, 0.45f}, {15, 0.3f}}); break;  /* Bell Partials 1 */
+            case 83: harm(d, {{1, 1}, {3, 0.3f}, {7, 0.45f}, {10, 0.25f}}); break;                /* Bell */
+            case 84: harm(d, {{1, 0.5f}, {6, 0.6f}, {9, 0.5f}, {13, 0.4f}, {19, 0.25f}}); break;  /* Bell Partials 2 */
+            case 85: spec(d, 32, [](int n) { return 1.0f / (float)n * (n == 3 || n == 5 ? 3.0f : 1.0f); }); break;  /* Saw, 3rd and 5th */
+            case 86: harm(d, {{1, 1}, {3, 0.8f}}); break;                                         /* Sine 5ths (an octave and a fifth) */
+            case 87: harm(d, {{1, 1}, {4, 0.8f}}); break;                                         /* Sine 2 octaves */
+            case 88: harm(d, {{1, 1}, {16, 0.6f}}); break;                                        /* Sine 4 octaves */
+            case 89: fn([](float p) { return saw(p) + 0.7f * saw(p * 3.0f); }); break;            /* Saw 5ths */
+            case 90: fn([](float p) { return saw(p) + 0.7f * saw(p * 4.0f); }); break;            /* Saw 2 octaves */
+            case 91: fn([](float p) { return sq(p * 2.0f) + 0.8f * sq(p * 3.0f); }); break;       /* Square 5ths */
+            case 92: fn([](float p) { return sq(p) + 0.7f * sq(p * 3.0f); }); break;              /* Square octave + 5th */
+            case 93: fn([](float p) { return sq(p) + 0.7f * sq(p * 4.0f); }); break;              /* Square 2 octaves */
+            case 94: spec(d, 12, [](int n) { return 1.0f / ((float)n * (float)n) * (n <= 2 ? 1.3f : 1.0f); }); break;  /* WarmLo */
+            case 95: break;                                                                       /* blank */
+            default:                                                                              /* 96: HOLYMOLY's own - a folded FM cycle */
+                fn([](float p) { float s = std::sin(2 * PI * p + 2.2f * std::sin(6 * PI * p)); s *= 2.0f; return s > 1 ? 2 - s : s < -1 ? -2 - s : s; });
+                break;
             }
-            for (int i = 0; i < WAVE_N; i++) {
-                float ph = (float)i / (float)WAVE_N, v = 0.0f;
-                auto H = [&](int n, float a) { v += a * std::sin(2.0f * PI * (float)n * ph); };
-                if (w == 95) {                 /* (wave 96: a sine through a bit crusher and a fold) */
-                    float s = std::sin(2.0f * PI * ph) * 2.2f;
-                    s = s > 1.0f ? 2.0f - s : s < -1.0f ? -2.0f - s : s;
-                    v = std::round(s * 6.0f) / 6.0f;
-                } else if (k < 8) {            /* spectra falling 1/n^p: from a buzz to a soft tone */
-                    float p = 0.6f + 0.25f * (float)k;
-                    for (int n = 1; n <= 40; n++) H(n, 1.0f / std::pow((float)n, p));
-                } else if (k < 16) {           /* odd harmonics only, falling at different rates */
-                    float p = 0.7f + 0.2f * (float)(k - 8);
-                    for (int n = 1; n <= 39; n += 2) H(n, 1.0f / std::pow((float)n, p));
-                } else if (k < 32) {           /* a formant: a hump of harmonics round a centre */
-                    float c = 2.0f + 1.6f * (float)(k - 16), wd = 1.2f + 0.25f * (float)((k - 16) % 4);
-                    for (int n = 1; n <= 48; n++) H(n, std::exp(-0.5f * ((float)n - c) * ((float)n - c) / (wd * wd)) + 0.25f / (float)n);
-                } else if (k < 44) {           /* two formants (vowel-like) */
-                    static const float F[12][2] = {{3, 9}, {4, 11}, {2, 13}, {5, 8}, {3, 15}, {6, 10}, {2, 7}, {4, 17}, {7, 12}, {3, 20}, {5, 14}, {8, 18}};
-                    auto &f = F[k - 32];
-                    for (int n = 1; n <= 48; n++)
-                        H(n, std::exp(-0.5f * ((float)n - f[0]) * ((float)n - f[0]) / 1.4f) + 0.7f * std::exp(-0.5f * ((float)n - f[1]) * ((float)n - f[1]) / 3.0f));
-                } else if (k < 56) {           /* sync sweeps: a saw restarted at a higher ratio */
-                    float r = 1.5f + 0.5f * (float)(k - 44);
-                    v = 2.0f * wrap01(ph * r) - 1.0f;
-                    v *= 1.0f - ph * 0.6f;
-                } else if (k < 64) {           /* even-weighted: an organ's drawbars */
-                    static const int D[8][6] = {{1, 2, 3, 4, 6, 8}, {1, 3, 5, 0, 0, 0}, {1, 2, 4, 8, 0, 0}, {2, 3, 4, 0, 0, 0},
-                                                {1, 4, 6, 8, 10, 0}, {1, 2, 0, 0, 0, 0}, {1, 3, 4, 6, 0, 0}, {1, 5, 6, 7, 8, 0}};
-                    for (int j = 0; j < 6; j++)
-                        if (D[k - 56][j]) H(D[k - 56][j], 1.0f / (1.0f + 0.4f * (float)j));
-                } else if (k < 76) {           /* folded sines, ever more folds */
-                    float g = 1.0f + 0.6f * (float)(k - 64);
-                    v = std::sin(g * std::sin(2.0f * PI * ph));
-                } else if (k < 84) {           /* clipped and stepped */
-                    float s = std::sin(2.0f * PI * ph) * (1.5f + (float)(k - 76));
-                    int steps = 2 + (k - 76);
-                    v = std::round(clampf(s, -1.0f, 1.0f) * (float)steps) / (float)steps;
-                } else {                       /* harmonic clusters with a fixed random spread (the same every time) */
-                    for (int n = 1; n <= 32; n++) {
-                        seed = seed * 1664525u + 1013904223u;
-                        float a = (float)((seed >> 9) & 1023) / 1023.0f;
-                        H(n, a * a / (float)(1 + n / (2 + (k - 84) % 6)));
-                    }
-                }
-                d[i] = v;
-            }
+            /* no DC, its peak to full scale, 12 bits */
             float m = 0.0f, dc = 0.0f;
             for (int i = 0; i < WAVE_N; i++) dc += d[i];
             dc /= (float)WAVE_N;
@@ -107,6 +198,8 @@ struct Waves {
             for (int i = 0; i < WAVE_N; i++) d[i] = m > 0.0f ? std::round(d[i] / m * 2047.0f) / 2047.0f : 0.0f;
             d[WAVE_N] = d[0];
         }
+        for (int w = 96; w < NWAVES; w++)                /* (97..128: the first 32 again, until a player's own come) */
+            std::memcpy(t[w], t[w - 96], sizeof t[w]);
     }
 };
 const Waves &waves()
@@ -131,20 +224,23 @@ struct Env {
     int st = 0;                                       /* 0 idle, 1 delay, 2 attack, 3 decay/sustain, 4 release */
 };
 struct Ladder {
+    /* four saturating one-pole stages and the resonance round them (the OTA cascade of the Curtis chips); taken at
+       the second stage: the 2-pole filter. No bass made up when the resonance rises: the Curtis loses it */
     float s[4] = {}, y = 0.0f;
-    inline float run(float x, float g, float k, bool four, float comp)
+    inline float run(float x, float g, float k, bool four, float)
     {
         float fb = four ? s[3] : s[1];
-        float u = ftanh((x * comp - k * fb) * 0.9f);
-        for (int i = 0; i < (four ? 4 : 2); i++) {
-            float v = g * (u - s[i]);
+        float u = ftanh(x * 0.8f - k * fb);
+        const int n = four ? 4 : 2;
+        for (int i = 0; i < n; i++) {
+            float in = i == 0 ? u : ftanh(s[i - 1]);
+            float v = g * (in - ftanh(s[i]));
             float o = v + s[i];
             s[i] = o + v;
-            u = o;
-            if (i == 0) u = ftanh(u * 1.05f) * 0.952f;   /* (the first stage a little driven: the analog's warmth) */
+            s[i] = flushDn(s[i]);
         }
-        y = u;
-        return u;
+        y = (four ? s[3] : s[1]) * 1.25f;
+        return y;
     }
     void clear() { std::memset(s, 0, sizeof s); y = 0.0f; }
 };
@@ -177,7 +273,7 @@ struct Voice {
     std::vector<float> fbBuf[2];
     int fbW = 0;
     float fbOut[2] = {};
-    HalfBand down[2];
+    HalfBand down[2], up[2];   /* (the A/D and the D/A: the DSP at the host rate, the analog part at twice it) */
     std::vector<float> dly;
     int dW = 0;
     float dTime[NTAP] = {-1, -1, -1}, dfb2 = 0.0f, dOut = 0.0f;
@@ -191,6 +287,7 @@ struct Voice {
 
 struct Engine::Impl {
     Voice v[MAXV];
+    float waves[NWAVES][WAVE_N + 1];                  /* (its own copy: an owner's waves can take their places) */
     float srOS = 88200.0f;
     uint32_t ageN = 0, noise = 0x2545F491u;
     /* the controllers */
@@ -228,7 +325,7 @@ Engine::Engine()
 {
     programInit(prog);
     d = new Impl();
-    waves();
+    std::memcpy(d->waves, waves().t, sizeof d->waves);
 }
 Engine::~Engine() { delete d; }
 
@@ -236,7 +333,7 @@ void Engine::prepare(double s)
 {
     sr = (float)s;
     d->srOS = sr * (float)OS;
-    const int fbN = (int)(d->srOS / 25.0f) + 4, dlN = (int)(sr * 1.02f) + 8;
+    const int fbN = (int)(sr / 25.0f) + 8, dlN = (int)(sr * 1.02f) + 8;
     for (int i = 0; i < MAXV; i++) {
         Voice &v = d->v[i];
         v.fbBuf[0].assign((size_t)fbN, 0.0f);
@@ -266,6 +363,19 @@ void Engine::setVoices(int n)
         for (int i = n; i < MAXV; i++)
             d->v[i].on = d->v[i].gate = false;
     nVoices = n;
+}
+
+void Engine::setWave(int n, const float *data)
+{
+    if (n < 0 || n >= NWAVES)
+        return;
+    if (data == nullptr) {
+        std::memcpy(d->waves[n], waves().t[n], sizeof d->waves[n]);
+        return;
+    }
+    for (int i = 0; i < WAVE_N; i++)
+        d->waves[n][i] = clampf(data[i], -1.0f, 1.0f);
+    d->waves[n][WAVE_N] = d->waves[n][0];
 }
 
 float Engine::voiceLevel(int v) const { return v >= 0 && v < MAXV ? d->v[v].level : 0.0f; }
@@ -583,7 +693,6 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
 {
     Impl &D = *d;
     const int16_t *P = prog.p;
-    const Waves &W = waves();
     const float srOS = D.srOS;
     std::memset(L, 0, sizeof(float) * (size_t)n);
     std::memset(R, 0, sizeof(float) * (size_t)n);
@@ -789,9 +898,9 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                 float ph = v.lfoPh[l], w = 0.0f;
                 switch (P[lfoP(l, LFO_SHAPE)]) {
                 case LS_TRI: w = ph < 0.5f ? 4.0f * ph - 1.0f : 3.0f - 4.0f * ph; break;
-                case LS_REVSAW: w = 1.0f - 2.0f * ph; break;
-                case LS_SAW: w = 2.0f * ph - 1.0f; break;
-                case LS_SQUARE: w = ph < 0.5f ? 1.0f : -1.0f; break;
+                case LS_REVSAW: w = 1.0f - ph; break;        /* (saw, reverse saw, square: 0 .. +1, as DSI's) */
+                case LS_SAW: w = ph; break;
+                case LS_SQUARE: w = ph < 0.5f ? 1.0f : 0.0f; break;
                 default: w = v.lfoRnd[l]; break;
                 }
                 lfoW[l] = w;
@@ -879,13 +988,13 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             int w3 = P[oscP(2, OSC_SHAPE)], w4 = P[oscP(3, OSC_SHAPE)];
             if (P[oscP(2, OSC_SHSEQ)] > 0 && usesSeq) w3 = clampi((int)D.seqVal[P[oscP(2, OSC_SHSEQ)] - 1], 0, 127);
             if (P[oscP(3, OSC_SHSEQ)] > 0 && usesSeq) w4 = clampi((int)D.seqVal[P[oscP(3, OSC_SHSEQ)] - 1], 0, 127);
-            const float *t3 = W.t[clampi(w3, 0, 127)], *t4 = W.t[clampi(w4, 0, 127)];
+            const float *t3 = D.waves[clampi(w3, 0, 127)], *t4 = D.waves[clampi(w4, 0, 127)];
             const float fm3 = clampf((float)P[oscP(2, OSC_FM)] + M[MD_FM43], 0.0f, 100.0f) * 0.03f;
             const float fm4 = clampf((float)P[oscP(3, OSC_FM)] + M[MD_FM34], 0.0f, 100.0f) * 0.03f;
             const float rm3 = clampf((float)P[oscP(2, OSC_RING)] + M[MD_RM43], 0.0f, 100.0f) * 0.01f;
             const float rm4 = clampf((float)P[oscP(3, OSC_RING)] + M[MD_RM34], 0.0f, 100.0f) * 0.01f;
             const float nLv = clampf((float)P[P_NOISE] + M[MD_NOISE], 0.0f, 100.0f) * 0.01f;
-            const float eLv = clampf((float)P[P_EXTIN] + M[MD_EXTIN], 0.0f, 100.0f) * 0.01f;
+            const float eLv = clampf((float)P[P_EXTIN] + M[MD_EXTIN], 0.0f, 100.0f) * 0.04f;   /* (a gain stage: it can overdrive) */
             (void)noiseLv;
             (void)extLv;
 
@@ -903,18 +1012,18 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             for (int k = 0; k < 3; k++) {
                 float ta = envSeconds(es[k].a), td = envSeconds(es[k].dcy), tr = envSeconds(es[k].r);
                 if (expo) {
-                    ec[k][0] = 1.0f - std::exp(-1.0f / (ta * 0.45f * srOS));
-                    ec[k][1] = 1.0f - std::exp(-1.0f / (td * 0.25f * srOS));
-                    ec[k][2] = 1.0f - std::exp(-1.0f / (tr * 0.25f * srOS));
+                    ec[k][0] = 1.0f - std::exp(-1.0f / (ta * 0.45f * sr));
+                    ec[k][1] = 1.0f - std::exp(-1.0f / (td * 0.25f * sr));
+                    ec[k][2] = 1.0f - std::exp(-1.0f / (tr * 0.25f * sr));
                 } else {
-                    ec[k][0] = 1.0f / (ta * srOS);
-                    ec[k][1] = 1.0f / (td * srOS);
-                    ec[k][2] = 1.0f / (tr * srOS);
+                    ec[k][0] = 1.0f / (ta * sr);
+                    ec[k][1] = 1.0f / (td * sr);
+                    ec[k][2] = 1.0f / (tr * sr);
                 }
             }
 
             /* ---- the filters' cutoff (semitones), smoothed (the knob's steps not heard) */
-            const float envAmt = clampf((float)P[P_LP_ENV] + M[MD_E1_AMT] + M[MD_EALL_AMT], -99.0f, 99.0f);
+            const float envAmt = clampf((float)P[P_LP_ENV] + M[MD_E1_AMT] + M[MD_EALL_AMT], -99.0f, 99.0f) * (164.0f / 99.0f) / 1.3f;   /* (99: the whole range) */
             const float split = clampf((float)P[P_LP_SPLIT] + M[MD_LPSPLIT], 0.0f, 100.0f) * 0.24f;
             float cutBase = (float)P[P_LP_FREQ] + M[MD_LP] + filtKey * keyAmt + v.mslide * 80.0f - 29.0f;
             float cutT[2] = {cutBase + split + M[MD_LEFT_LP], cutBase - split + M[MD_RIGHT_LP]};
@@ -926,7 +1035,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             const float res = clampf((float)P[P_LP_RES] + M[MD_RES], 0.0f, 100.0f) * 0.01f;
             float kRes[2] = {clampf(res + M[MD_LEFT_RES] * 0.01f, 0.0f, 1.0f), clampf(res + M[MD_RIGHT_RES] * 0.01f, 0.0f, 1.0f)};
             for (float &k : kRes)
-                k = four ? k * 4.15f : k * 1.9f;
+                k = four ? k * k * 1.6f + k * 2.75f : k * 1.75f;   /* (4-pole: howls near the top; 2-pole: peaks, never oscillates) */
             const float audioMod = (float)P[P_LP_AUDIO] * 0.01f * 36.0f;
             const float vcaLv = clampf((float)P[P_VCA_LEVEL] + M[MD_VCA], 0.0f, 100.0f) * 0.01f;
             const float vcaEnv = clampf((float)P[P_VCA_ENV] + M[MD_E2_AMT] + M[MD_EALL_AMT], 0.0f, 100.0f) * 0.01f;
@@ -945,14 +1054,15 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             /* the high pass (0: off), the tuned feedback, the distortion, the delay */
             const float hpV = clampf((float)P[P_HP_FREQ] + M[MD_HP], 0.0f, 99.0f);
             const bool hpPre = P[P_HP_PRE] != 0, hpOn = hpV > 0.5f;
-            const float hpG = hpOn ? std::tan(PI * minf(20.0f * std::pow(800.0f, hpV / 99.0f), srOS * 0.45f) / srOS) : 0.0f;
+            const float hpG = hpOn ? std::tan(PI * minf(20.0f * std::pow(800.0f, hpV / 99.0f), sr * 0.45f) / sr) : 0.0f;
             const float fbSemi = 24.0f + (float)P[P_FB_FREQ] + 0.5f * M[MD_FB_FREQ];
-            const float fbLen = clampf(srOS / hzOf(fbSemi), 2.0f, (float)v.fbBuf[0].size() - 3.0f);
-            const float fbG = clampf((float)P[P_FB_LEVEL] + M[MD_FB_AMT], 0.0f, 100.0f) * 0.0105f;
+            const float fbLen = clampf(sr / hzOf(fbSemi) - 3.0f, 1.0f, (float)v.fbBuf[0].size() - 3.0f);   /* (less the converters' few samples) */
+            const float fbL = clampf((float)P[P_FB_LEVEL] + M[MD_FB_AMT], 0.0f, 100.0f) * 0.01f;
+            const float fbG = fbL * (1.25f + 0.6f * fbL);   /* (60: a plucked string rings; 100: it howls) */
             const bool grunge = P[P_FB_GRUNGE] != 0;
             const float dist = clampf((float)P[P_DIST] + (P[P_DIST] > 1 ? M[MD_DIST] : 0.0f), 0.0f, 99.0f);
             const bool distPre = P[P_DIST_PRE] != 0;
-            const float dfb1 = clampf((float)P[P_DFB1] + M[MD_DFB1], 0.0f, 100.0f) * 0.0095f;
+            const float dfb1 = clampf((float)P[P_DFB1] + M[MD_DFB1], 0.0f, 100.0f) * 0.0099f;
             const float dfb2 = clampf((float)P[P_DFB2] + M[MD_DFB2], 0.0f, 100.0f) * 0.0095f;
             float tapLen[NTAP], tapAmt[NTAP];
             for (int t = 0; t < NTAP; t++) {
@@ -977,13 +1087,52 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                 tapAmt[t] = clampf((float)P[tapP(t, TAP_AMT)] + M[MD_D1_AMT + t] + M[MD_DALL_AMT], 0.0f, 100.0f) * 0.01f;
             }
 
-            /* ---- the voice, sample by sample */
-            const float inc1 = hz[0] / srOS, inc2 = hz[1] / srOS, inc3 = hz[2] / srOS, inc4 = hz[3] / srOS;
+            /* ---- the voice, sample by sample, as the manual's signal path draws it:
+                 DSP (host rate):  digital osc 3 / 4 (+ ring), noise, the input, the tuned feedback, delay feedback 2
+                 D/A -> analog (twice the rate): + analog osc 1 / 2 -> the Curtis low pass -> the VCA
+                 A/D (its ceiling: CLIP) -> PAN (the two sides crossed) -> HIGH PASS -> DISTORTION (+ gate)
+                   -> the tuned feedback taken here -> the DELAY (both sides in; feedback 1 into itself, 2 into the
+                   filters) -> the taps added -> HACK -> VOICE VOL */
+            const float inc1 = hz[0] / srOS, inc2 = hz[1] / srOS, inc3 = hz[2] / sr, inc4 = hz[3] / sr;
             const bool sync = P[P_SYNC] != 0;
-            const bool sawish1 = sh1 == 0 || sh1 == 2;
             float peak = 0.0f, gCut[2] = {0.1f, 0.1f};
             const int fbN = (int)v.fbBuf[0].size(), dlN = (int)v.dly.size();
+            const float ADC = 1.25f;                    /* the A/D's full scale (levels summing past ~125: CLIP) */
+            const float distDrive = dist > 1.5f ? 1.0f + dist * dist * 0.0045f : 1.0f;   /* (80: nearly a square) */
             for (int i = 0; i < m; i++) {
+                /* -- the envelopes (computed by the DSP, at its rate) */
+                for (int e = 0; e < 3; e++) {
+                    Env &E = v.e[e];
+                    switch (E.st) {
+                    case 1:
+                        E.t += 1.0f / sr;
+                        if (E.t >= es[e].dl) E.st = 2;
+                        break;
+                    case 2:
+                        if (expo) E.v += (1.25f - E.v) * ec[e][0]; else E.v += ec[e][0];
+                        if (E.v >= 1.0f) { E.v = 1.0f; E.st = 3; }
+                        break;
+                    case 3:
+                        if (expo) E.v += (es[e].s - E.v) * ec[e][1];
+                        else E.v = E.v > es[e].s ? maxf(es[e].s, E.v - ec[e][1]) : es[e].s;
+                        break;
+                    case 4:
+                        if (expo) E.v -= E.v * ec[e][2]; else E.v = maxf(0.0f, E.v - ec[e][2]);
+                        if (E.v < 0.0002f) { E.v = 0.0f; E.st = 0; }
+                        break;
+                    default: break;
+                    }
+                }
+                /* -- the DSP's side: the digital oscillators read straight from their 128 points (no smoothing:
+                      the VS's grit, the "swirly" aliasing up high and on bends), FM each way, ring mod */
+                float p3 = wrap01(v.ph[2] + inc3 * (1.0f + fm3 * v.out4)), p4 = wrap01(v.ph[3] + inc4 * (1.0f + fm4 * v.out3));
+                v.ph[2] = p3;
+                v.ph[3] = p4;
+                float o3 = t3[(int)(p3 * (float)WAVE_N) & (WAVE_N - 1)], o4 = t4[(int)(p4 * (float)WAVE_N) & (WAVE_N - 1)];
+                float r3 = o3 * o4;
+                v.out3 = o3;
+                v.out4 = o4;
+                float nz = rndF(D.noise) * 0.6f;
                 float extL = 0.0f, extR = 0.0f;
                 if (inL || inR) {
                     float a = inL ? inL[at + i] : 0.0f, b = inR ? inR[at + i] : a;
@@ -994,173 +1143,130 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                     default: extL = a; extR = b; break;
                     }
                     if (inHackBits > 0) {
-                        int q = 1 << inHackBits;
-                        extL = std::floor(extL * 32767.0f / (float)q) * (float)q / 32767.0f;
-                        extR = std::floor(extR * 32767.0f / (float)q) * (float)q / 32767.0f;
+                        float q = (float)(1 << inHackBits);
+                        extL = std::floor(extL * 32767.0f / q) * q / 32767.0f;
+                        extR = std::floor(extR * 32767.0f / q) * q / 32767.0f;
+                    }
+                    extL *= eLv;
+                    extR *= eLv;
+                    if (hpPre && hpOn) {
+                        extL = v.hp[0][1].hp(v.hp[0][0].hp(extL, hpG, 1.84f), hpG, 0.765f);
+                        extR = v.hp[1][1].hp(v.hp[1][0].hp(extR, hpG, 1.84f), hpG, 0.765f);
+                    }
+                    if (distPre && dist > 1.5f) {
+                        extL = clampf(extL * distDrive, -1.0f, 1.0f);
+                        extR = clampf(extR * distDrive, -1.0f, 1.0f);
                     }
                 }
-                float os[2][OS];
-                for (int k = 0; k < OS; k++) {
-                    /* the envelopes */
-                    for (int e = 0; e < 3; e++) {
-                        Env &E = v.e[e];
-                        switch (E.st) {
-                        case 1:
-                            E.t += 1.0f / srOS;
-                            if (E.t >= es[e].dl) E.st = 2;
-                            break;
-                        case 2:
-                            if (expo) { E.v += (1.25f - E.v) * ec[e][0]; } else E.v += ec[e][0];
-                            if (E.v >= 1.0f) { E.v = 1.0f; E.st = 3; }
-                            break;
-                        case 3:
-                            if (expo) E.v += (es[e].s - E.v) * ec[e][1];
-                            else E.v = E.v > es[e].s ? maxf(es[e].s, E.v - ec[e][1]) : es[e].s;
-                            break;
-                        case 4:
-                            if (expo) E.v -= E.v * ec[e][2]; else E.v = maxf(0.0f, E.v - ec[e][2]);
-                            if (E.v < 0.0002f) { E.v = 0.0f; E.st = 0; }
-                            break;
-                        default: break;
-                        }
+                /* the tuned feedback (the line's own delay, then its level) */
+                float fbIn[2];
+                {
+                    float rp = (float)v.fbW - fbLen;
+                    if (rp < 0.0f) rp += (float)fbN;
+                    int r0 = (int)rp;
+                    float fr = rp - (float)r0;
+                    int r1 = r0 + 1 >= fbN ? 0 : r0 + 1;
+                    for (int c = 0; c < 2; c++) {
+                        float x = (v.fbBuf[c][(size_t)r0] + fr * (v.fbBuf[c][(size_t)r1] - v.fbBuf[c][(size_t)r0])) * fbG;
+                        /* GRUNGE off: the loop's level held back softly; on: nothing holds it - hard digital clipping */
+                        fbIn[c] = grunge ? clampf(x * 1.6f, -1.0f, 1.0f) : ftanh(x);
                     }
-                    /* the oscillators: 2 resets 1 (sync) */
+                }
+                float dL = o3 * lev[2] + r3 * rm3 + nz * nLv + extL + fbIn[0] + v.dfb2;
+                float dR = o4 * lev[3] + r3 * rm4 + nz * nLv + extR + fbIn[1] + v.dfb2;
+                /* -- the D/A: up to the analog side's rate */
+                float uL[OS], uR[OS];
+                v.up[0].up(dL, uL[0], uL[1]);
+                v.up[1].up(dR, uR[0], uR[1]);
+                float os[2][OS];
+                const float env1 = v.e[0].v * velF;
+                const float amp = clampf(vcaLv + v.e[1].v * vcaEnv * velA, 0.0f, 1.0f);
+                for (int k = 0; k < OS; k++) {
+                    /* the analog oscillators: 2 resets 1 (hard sync) */
                     float p2 = v.ph[1] + inc2;
                     bool wrap2 = p2 >= 1.0f;
                     if (wrap2) p2 -= 1.0f;
-                    float o2 = 0.0f;
-                    switch (sh2) {
-                    case 0: o2 = 2.0f * p2 - 1.0f - polyBlep(p2, inc2); break;
-                    case 1: o2 = p2 < 0.5f ? 4.0f * p2 - 1.0f : 3.0f - 4.0f * p2; break;
-                    case 2: o2 = 0.5f * (2.0f * p2 - 1.0f - polyBlep(p2, inc2)) + 0.5f * (p2 < 0.5f ? 4.0f * p2 - 1.0f : 3.0f - 4.0f * p2); break;
-                    default:
-                        o2 = (p2 < pw2 ? 1.0f : -1.0f) + polyBlep(p2, inc2) - polyBlep(wrap01(p2 - pw2 + 1.0f), inc2);
-                        o2 -= 2.0f * pw2 - 1.0f;
-                        if (pw2 <= 0.0f || pw2 >= 1.0f) o2 = 0.0f;
-                        break;
-                    }
+                    auto shape = [](int sh, float p, float inc, float pw, bool blep) {
+                        float saw = 2.0f * p - 1.0f - (blep ? polyBlep(p, inc) : 0.0f);
+                        float tri = p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p;
+                        switch (sh) {
+                        case 0: return saw;
+                        case 1: return tri;
+                        case 2: return 0.5f * saw + 0.5f * tri;
+                        default: {
+                            if (pw <= 0.0f || pw >= 1.0f) return 0.0f;   /* (the pulse vanishes at both ends) */
+                            float o = (p < pw ? 1.0f : -1.0f) + polyBlep(p, inc) - polyBlep(wrap01(p - pw + 1.0f), inc);
+                            return o - (2.0f * pw - 1.0f);
+                        }
+                        }
+                    };
+                    float o2 = shape(sh2, p2, inc2, pw2, true);
                     v.ph[1] = p2;
                     float p1 = v.ph[0] + inc1;
                     if (p1 >= 1.0f) p1 -= 1.0f;
-                    float jump = 0.0f;
-                    if (sync && wrap2) {
-                        float frac = p2 / inc2;            /* (how long ago osc 2 came round) */
-                        float before = p1;
-                        p1 = wrap01(frac * inc1);
-                        if (sawish1) jump = (2.0f * before - 1.0f) - (2.0f * p1 - 1.0f);
-                    }
-                    float o1 = 0.0f;
-                    switch (sh1) {
-                    case 0: o1 = 2.0f * p1 - 1.0f - (sync ? 0.0f : polyBlep(p1, inc1)); break;
-                    case 1: o1 = p1 < 0.5f ? 4.0f * p1 - 1.0f : 3.0f - 4.0f * p1; break;
-                    case 2: o1 = 0.5f * (2.0f * p1 - 1.0f - (sync ? 0.0f : polyBlep(p1, inc1))) + 0.5f * (p1 < 0.5f ? 4.0f * p1 - 1.0f : 3.0f - 4.0f * p1); break;
-                    default:
-                        o1 = (p1 < pw1 ? 1.0f : -1.0f) + polyBlep(p1, inc1) - polyBlep(wrap01(p1 - pw1 + 1.0f), inc1);
-                        o1 -= 2.0f * pw1 - 1.0f;
-                        if (pw1 <= 0.0f || pw1 >= 1.0f) o1 = 0.0f;
-                        break;
-                    }
-                    (void)jump;
+                    if (sync && wrap2)
+                        p1 = wrap01(p2 / inc2 * inc1);
+                    float o1 = shape(sh1, p1, inc1, pw1, !sync);
                     v.ph[0] = p1;
-                    /* the digital pair: FM each way, read without smoothing (the VS's grit up high) */
-                    float p3 = v.ph[2] + inc3 * (1.0f + fm3 * v.out4), p4 = v.ph[3] + inc4 * (1.0f + fm4 * v.out3);
-                    p3 = wrap01(p3);
-                    p4 = wrap01(p4);
-                    v.ph[2] = p3;
-                    v.ph[3] = p4;
-                    auto rd = [](const float *t, float p) {
-                        float x = p * (float)WAVE_N;
-                        int i0 = (int)x;
-                        float f = x - (float)i0;
-                        return t[i0] + f * (t[i0 + 1] - t[i0]);
-                    };
-                    float o3 = rd(t3, p3), o4 = rd(t4, p4);
-                    float r3 = o3 * o4;
-                    v.out3 = o3;
-                    v.out4 = o4;
                     v.lastO1 = o1;
                     v.lastO2 = o2;
-                    float nz = rndF(D.noise) * 0.7f;
-                    /* the mix into the two filters: left 1 and 3, right 2 and 4; noise both; the input; feedback */
-                    float xL = o1 * lev[0] + o3 * lev[2] + r3 * rm3 + nz * nLv + v.fbOut[0] + v.dfb2;
-                    float xR = o2 * lev[1] + o4 * lev[3] + r3 * rm4 + nz * nLv + v.fbOut[1] + v.dfb2;
-                    float eL = extL * eLv, eR = extR * eLv;
-                    if (hpPre && hpOn) {
-                        eL = v.hp[0][1].hp(v.hp[0][0].hp(eL, hpG, 1.84f), hpG, 0.765f);
-                        eR = v.hp[1][1].hp(v.hp[1][0].hp(eR, hpG, 1.84f), hpG, 0.765f);
-                    }
-                    if (distPre && dist > 0.5f) {
-                        float dr = 1.0f + dist * dist * 0.004f;
-                        eL = ftanh(eL * dr);
-                        eR = ftanh(eR * dr);
-                    }
-                    xL += eL;
-                    xR += eR;
+                    float xL = o1 * lev[0] + uL[k], xR = o2 * lev[1] + uR[k];
                     peak = maxf(peak, maxf(std::fabs(xL), std::fabs(xR)));
-                    /* the filters */
-                    float env1 = v.e[0].v * velF;
-                    float y[2];
-                    /* (the cutoff's coefficient: every sample with AUDIO MOD, else every fourth - the envelope moves
-                       smoothly at this rate) */
+                    /* the Curtis low pass, each side (the coefficient every fourth sample, every one with AUDIO MOD) */
                     const bool fresh = audioMod > 0.0f || ((i * OS + k) & 3) == 0;
+                    float y[2];
                     for (int c = 0; c < 2; c++) {
                         if (fresh) {
                             float semi = v.cutSm[c] + env1 * envAmt * 1.3f + (c ? o2 : o1) * audioMod;
                             float fc = clampf(fastHz(semi), 8.0f, srOS * 0.42f);
                             float x = PI * fc / srOS, x2 = x * x;
-                            float wc = x * (15.0f - x2) / (15.0f - 6.0f * x2);   /* (tan, Pade: close enough below 0.42 of the rate) */
+                            float wc = x * (15.0f - x2) / (15.0f - 6.0f * x2);
                             gCut[c] = wc / (1.0f + wc);
                         }
-                        float comp = 1.0f + kRes[c] * (four ? 0.35f : 0.2f);
-                        y[c] = v.lp[c].run(c ? xR : xL, gCut[c], kRes[c], four, comp);
+                        y[c] = v.lp[c].run(c ? xR : xL, gCut[c], kRes[c], four, 1.0f);
                     }
-                    /* the amplifier, OUTPUT PAN */
-                    float amp = clampf(vcaLv + v.e[1].v * vcaEnv * velA, 0.0f, 1.0f);
-                    float aL = y[0] * amp, aR = y[1] * amp;
-                    float sL = aL * lL + aR * rL, sR = aL * lR + aR * rR;
-                    /* the high pass (post) */
-                    if (!hpPre && hpOn) {
-                        sL = v.hp[0][1].hp(v.hp[0][0].hp(sL, hpG, 1.84f), hpG, 0.765f);
-                        sR = v.hp[1][1].hp(v.hp[1][0].hp(sR, hpG, 1.84f), hpG, 0.765f);
-                    }
-                    /* the tuned feedback: a delay a side, tuned, back into the filter */
-                    {
-                        v.fbBuf[0][(size_t)v.fbW] = sL;
-                        v.fbBuf[1][(size_t)v.fbW] = sR;
-                        float rp = (float)v.fbW - fbLen;
-                        if (rp < 0.0f) rp += (float)fbN;
-                        int r0 = (int)rp;
-                        float fr = rp - (float)r0;
-                        int r1 = r0 + 1 >= fbN ? 0 : r0 + 1;
-                        for (int c = 0; c < 2; c++) {
-                            float s = v.fbBuf[c][(size_t)r0] + fr * (v.fbBuf[c][(size_t)r1] - v.fbBuf[c][(size_t)r0]);
-                            v.fbOut[c] = grunge ? clampf(s * fbG * 1.35f, -1.6f, 1.6f) : ftanh(s * fbG);
-                        }
-                        v.fbW = v.fbW + 1 >= fbN ? 0 : v.fbW + 1;
-                    }
-                    os[0][k] = sL;
-                    os[1][k] = sR;
+                    /* the analog VCA */
+                    os[0][k] = y[0] * amp;
+                    os[1][k] = y[1] * amp;
                 }
-                /* down to the host's rate */
-                float bL = v.down[0].down(os[0][0], os[0][1]), bR = v.down[1].down(os[1][0], os[1][1]);
-                /* the distortion (post), its noise gate */
+                /* -- the A/D: back to the DSP's rate; past its full scale it clips (the CLIP light) */
+                float aL = v.down[0].down(os[0][0], os[0][1]), aR = v.down[1].down(os[1][0], os[1][1]);
+                if (std::fabs(aL) > ADC || std::fabs(aR) > ADC)
+                    peak = 2.0f;
+                aL = clampf(aL, -ADC, ADC) / ADC;
+                aR = clampf(aR, -ADC, ADC) / ADC;
+                /* -- PAN: each side to its place, the two crossed */
+                float sL = aL * lL + aR * rL, sR = aL * lR + aR * rR;
+                /* -- the high pass (post) */
+                if (!hpPre && hpOn) {
+                    sL = v.hp[0][1].hp(v.hp[0][0].hp(sL, hpG, 1.84f), hpG, 0.765f);
+                    sR = v.hp[1][1].hp(v.hp[1][0].hp(sR, hpG, 1.84f), hpG, 0.765f);
+                }
+                /* -- DISTORTION (digital: it squares the waves, raises the level) and its noise gate (the left side
+                      decides for both) */
                 if (!distPre && dist > 0.5f) {
-                    float lvl = std::fabs(bL);
-                    v.gateEnv = lvl > v.gateEnv ? lvl : v.gateEnv * 0.9995f;
-                    float gt = v.gateEnv > 0.0015f ? 1.0f : 0.0f;
-                    v.gateG += (gt - v.gateG) * (gt > v.gateG ? 0.5f : 0.004f);
+                    float lvl = std::fabs(sL);
+                    v.gateEnv = lvl > v.gateEnv ? lvl : v.gateEnv * 0.9993f;
+                    float gt = v.gateEnv > 0.0012f ? 1.0f : 0.0f;
+                    v.gateG += (gt - v.gateG) * (gt > v.gateG ? 0.6f : 0.006f);
                     if (dist > 1.5f) {
-                        float dr = 1.0f + dist * dist * 0.004f, cmp = 1.0f / (1.0f + dist * 0.012f);
-                        bL = (ftanh(bL * dr + 0.08f) - ftanh(0.08f)) * cmp;
-                        bR = (ftanh(bR * dr + 0.08f) - ftanh(0.08f)) * cmp;
+                        auto clip = [](float x) { return x > 1.0f ? 1.0f : x < -1.0f ? -1.0f : x - x * x * x * 0.08f; };
+                        sL = clip(sL * distDrive);
+                        sR = clip(sR * distDrive);
                     }
-                    bL *= v.gateG;
-                    bR *= v.gateG;
+                    sL *= v.gateG;
+                    sR *= v.gateG;
                 }
-                /* the delay: the two sides mixed in, three taps, feedback 1 into itself, 2 into the filter */
+                /* -- the tuned feedback's lines take the signal here */
+                v.fbBuf[0][(size_t)v.fbW] = sL;
+                v.fbBuf[1][(size_t)v.fbW] = sR;
+                v.fbW = v.fbW + 1 >= fbN ? 0 : v.fbW + 1;
+                /* -- the DELAY: one line (16 bits), both sides into it, three taps */
+                float bL = sL, bR = sR;
                 {
-                    float dIn = 0.5f * (bL + bR) + v.dOut * dfb1;
-                    v.dly[(size_t)v.dW] = ftanh(dIn);
+                    float dIn = 0.5f * (sL + sR) + v.dOut * dfb1;
+                    dIn = clampf(dIn, -1.0f, 1.0f);
+                    v.dly[(size_t)v.dW] = std::round(dIn * 32767.0f) * (1.0f / 32767.0f);
                     float sum = 0.0f;
                     for (int t = 0; t < NTAP; t++) {
                         v.dTime[t] += (tapLen[t] - v.dTime[t]) * 0.0015f;
@@ -1179,16 +1285,16 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                     bL += sum;
                     bR += sum;
                 }
-                /* OUTPUT HACK: the low bits cut away */
+                /* -- OUTPUT HACK: the low bits cut away (14: two bits left) */
                 if (hackBits > 0) {
-                    int q = 1 << hackBits;
-                    bL = std::floor(clampf(bL, -1.0f, 1.0f) * 32767.0f / (float)q) * (float)q / 32767.0f;
-                    bR = std::floor(clampf(bR, -1.0f, 1.0f) * 32767.0f / (float)q) * (float)q / 32767.0f;
+                    float q = (float)(1 << hackBits);
+                    bL = std::floor(clampf(bL, -1.0f, 1.0f) * 32767.0f / q) * q / 32767.0f;
+                    bR = std::floor(clampf(bR, -1.0f, 1.0f) * 32767.0f / q) * q / 32767.0f;
                 }
                 outL[i] += bL * voiceVol;
                 outR[i] += bR * voiceVol;
             }
-            if (peak > 1.0f)
+            if (peak > 1.5f)
                 anyClip = true;
             /* the voice's level (its light); a voice gone quiet is free */
             v.level = v.e[1].st != 0 || vcaLv > 0.0f ? maxf(v.e[1].v, vcaLv) : v.level * 0.7f;

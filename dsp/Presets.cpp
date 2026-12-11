@@ -24,14 +24,14 @@ std::vector<Program> build()
 {
     std::vector<Program> v;
     v.push_back(make("Init Patch", {}));
-    /* SIGNATURE 1, the poly: a saw and a narrow pulse (left, right), a vowel wave an octave up and a cluster wave
-       under it; envelope 3 kicks the FM 4>3 at the start of each note (the attack's glassy bite), the filter breathes
+    /* SIGNATURE 1, the poly: a saw and a narrow pulse (left, right), a formant wave (FmtAOh) an octave up and a warm bell
+       (WmBell) under it; envelope 3 kicks the FM 4>3 at the start of each note (the attack's glassy bite), the filter breathes
        with velocity, a little distortion for weight, a dotted delay; mod wheel: vibrato, pressure: opens it */
     v.push_back(make("SIG Glass Choir", {
         {oscP(0, OSC_SHAPE), 0}, {oscP(0, OSC_LEVEL), 62},
         {oscP(1, OSC_SHAPE), 43}, {oscP(1, OSC_FINE), 7}, {oscP(1, OSC_LEVEL), 55},
-        {oscP(2, OSC_FREQ), 72}, {oscP(2, OSC_SHAPE), 33}, {oscP(2, OSC_LEVEL), 30}, {oscP(2, OSC_FM), 6},
-        {oscP(3, OSC_SHAPE), 27}, {oscP(3, OSC_FINE), -6}, {oscP(3, OSC_LEVEL), 22},
+        {oscP(2, OSC_FREQ), 72}, {oscP(2, OSC_SHAPE), 9}, {oscP(2, OSC_LEVEL), 30}, {oscP(2, OSC_FM), 6},
+        {oscP(3, OSC_SHAPE), 3}, {oscP(3, OSC_FINE), -6}, {oscP(3, OSC_LEVEL), 22},
         {P_LP_FREQ, 108}, {P_LP_RES, 22}, {P_LP_ENV, 34}, {P_LP_VEL, 45}, {P_LP_KEY, 36},
         {P_LP_ATT, 0}, {P_LP_DEC, 58}, {P_LP_SUS, 35}, {P_LP_REL, 52},
         {P_VCA_ATT, 2}, {P_VCA_DEC, 60}, {P_VCA_SUS, 70}, {P_VCA_REL, 50}, {P_VCA_VEL, 40}, {P_PAN, PN_ST2},
@@ -47,7 +47,7 @@ std::vector<Program> build()
     v.push_back(make("SIG Drift Cathedral", {
         {oscP(0, OSC_SHAPE), 0}, {oscP(0, OSC_LEVEL), 52},
         {oscP(1, OSC_SHAPE), 0}, {oscP(1, OSC_FINE), 9}, {oscP(1, OSC_LEVEL), 52},
-        {oscP(2, OSC_SHAPE), 20}, {oscP(2, OSC_LEVEL), 40}, {oscP(3, OSC_FREQ), 72}, {oscP(3, OSC_SHAPE), 38}, {oscP(3, OSC_LEVEL), 30},
+        {oscP(2, OSC_SHAPE), 40}, {oscP(2, OSC_LEVEL), 40}, {oscP(3, OSC_FREQ), 72}, {oscP(3, OSC_SHAPE), 43}, {oscP(3, OSC_LEVEL), 30},
         {P_LP_FREQ, 100}, {P_LP_RES, 30}, {P_LP_ENV, 26}, {P_LP_KEY, 30}, {P_LP_SPLIT, 14},
         {P_LP_ATT, 80}, {P_LP_DEC, 85}, {P_LP_SUS, 50}, {P_LP_REL, 80},
         {P_VCA_ATT, 70}, {P_VCA_DEC, 80}, {P_VCA_SUS, 88}, {P_VCA_REL, 82}, {P_PAN, PN_ST1},
@@ -57,7 +57,7 @@ std::vector<Program> build()
         {fixP(FX_MODWHEEL, FIX_AMT), 30}, {fixP(FX_MODWHEEL, FIX_DST), MD_L1_AMT},
         {fixP(FX_PRESSURE, FIX_AMT), 20}, {fixP(FX_PRESSURE, FIX_DST), MD_LP},
         {tapP(0, TAP_TIME), 130}, {tapP(0, TAP_AMT), 26}, {tapP(1, TAP_TIME), 141}, {tapP(1, TAP_AMT), 16}, {P_DFB1, 42},
-        {P_SLOP, 3}, {P_VOICE_VOL, 78}}));
+        {P_SLOP, 3}, {P_VOICE_VOL, 92}}));
     /* SIGNATURE 3, the bass: mono, a triangle synced to a saw an octave below it, envelope 3 sweeping the synced
        triangle's pitch down (the growl), a digital square-ish wave two octaves down as the floor; the 4-pole filter
        with velocity, distortion with its gate, fingered glide; mod wheel: a fast LFO on the cutoff */
@@ -65,7 +65,7 @@ std::vector<Program> build()
         {P_KEYMODE, KG_MONO * NKEYPRIO + KP_LAST},
         {oscP(0, OSC_FREQ), 72}, {oscP(0, OSC_SHAPE), 1}, {oscP(0, OSC_LEVEL), 70}, {oscP(0, OSC_GLIDE), 112},
         {oscP(1, OSC_FREQ), 48}, {oscP(1, OSC_SHAPE), 0}, {oscP(1, OSC_LEVEL), 45}, {oscP(1, OSC_GLIDE), 112},
-        {oscP(2, OSC_FREQ), 36}, {oscP(2, OSC_SHAPE), 9}, {oscP(2, OSC_LEVEL), 34}, {oscP(2, OSC_GLIDE), 112},
+        {oscP(2, OSC_FREQ), 36}, {oscP(2, OSC_SHAPE), 2}, {oscP(2, OSC_LEVEL), 34}, {oscP(2, OSC_GLIDE), 112},
         {oscP(3, OSC_LEVEL), 0}, {P_SYNC, 1},
         {P_LP_FREQ, 88}, {P_LP_RES, 36}, {P_LP_ENV, 48}, {P_LP_VEL, 55}, {P_LP_KEY, 50},
         {P_LP_ATT, 0}, {P_LP_DEC, 45}, {P_LP_SUS, 20}, {P_LP_REL, 30},

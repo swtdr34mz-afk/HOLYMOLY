@@ -9,6 +9,7 @@
 #include <atomic>
 #include "Engine.h"
 #include "Presets.h"
+#include "SyxImport.h"
 #include "SwtdRemote.h"
 
 class HolyMolyProcessor : public juce::AudioProcessor
@@ -98,7 +99,13 @@ public:
     int importSyx(const juce::File &syx);
     /* SAVE SYX: the sound as it is now as an Evolver edit buffer dump (.syx); false: not written */
     bool exportSyx(const juce::File &syx) const;
-    int importedFirst = -1;                      /* (the first of them, as a program number) */
+    int importedFirst = -1;
+    int importedWaves = 0;                       /* (the last import: how many waveshapes it held) */
+    /* an owner's Evolver waves (its waveshape dumps), kept in Documents/HOLYMOLY/Waves.syx and played in place of
+       HOLYMOLY's own */
+    std::vector<hm::WaveDump> userWaves;
+    void loadWaves();
+    void saveWaves();                      /* (the first of them, as a program number) */
     std::vector<juce::File> userFiles;
     hm::Program currentProgram() const;          /* the sound as it is now, whole */
     bool compare = false;                        /* COMPARE: the stored program heard, the edit kept aside */
@@ -120,7 +127,7 @@ private:
 
     mutable juce::SpinLock progLock;
     hm::Program pending, live;                   /* (live: the engine's sequence and chord, for the editor and saves) */
-    std::atomic<bool> pendingSet{false};
+    std::atomic<bool> pendingSet{false}, wavesPending{false};
     hm::Program editKept;                        /* COMPARE's: the edit, while the stored one plays */
 
     struct Command {
