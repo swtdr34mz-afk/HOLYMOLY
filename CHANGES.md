@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+[minor]
+- New: EXTREM DEMON, a red switch next to HOST SYNC. Off, HOLYMOLY is the Evolver exactly as before. On: unison up to 8 copies per key with detune, drift and stereo spread, a wavefolder before the filter, a second distortion after it (Tube, Fold, Hard Clip, with drive and mix) and 8 more mod slots
+- New: EXTREM DEMON's own page (EDIT on the panel, DEMON in STUDIO)
+- Look: the studio lamp now mirrors properly: a soft patch in the powder coat that follows your view, softbox highlights on the knob caps and the rubber keys, a soft band across the display glass
 
 ## 1.0.1
 - Your own files (presets, settings) now live together in one main folder, Documents/swtdr34mz/<plugin>, instead of a folder per plugin directly in Documents. An existing folder moves in by itself on the first start. <!-- no-announce -->

@@ -753,6 +753,7 @@ void StudioView::build()
         add<SSeg>(juce::StringArray{"4", "8", "16"}, C_HEAD, G("voices"))->setBounds(1004, 46, 120, 22);
         add<SSeg>(juce::StringArray{"HOST SYNC"}, C_SEQ, G("host_sync"))->setBounds(1132, 46, 112, 22);
         knob(1236, 6, G("volume"), "VOLUME", C_HEAD, 32);
+        add<GlassButton>("DEMON", [this](juce::Component &) { if (onDemon) onDemon(); }, Colour(0xffff4030))->setBounds(1312, 20, 88, 42);
         add<GlassButton>("PHONE", [this](juce::Component &c) { proc.remote.showPanel(*this, c.getBounds().expanded(0, 4)); }, C_FX)->setBounds(1408, 20, 92, 42);
         add<GlassButton>("MENU", [this](juce::Component &c) { panel.globalsMenu(c.getScreenBounds()); }, C_HEAD)->setBounds(1546, 20, 96, 42);
         add<GlassButton>("WRITE", [this](juce::Component &) { panel.writeDialog(); }, C_HEAD)->setBounds(1650, 20, 96, 42);
@@ -930,4 +931,85 @@ void StudioView::paint(juce::Graphics &g)
             }
     }
     g.drawImage(backdrop, juce::Rectangle<float>(0, 0, (float)W, (float)H));
+}
+
+/* ------------------------------------------------------------------------------ EXTREM DEMON's page --- */
+/* HOLYMOLY's own layer over the Evolver: unison, detune and drift, the spread; the shaper before the filter, the
+ * second distortion after it; eight more mod slots. A sheet of dark red glass over the panel or STUDIO; X, Esc or a
+ * click beside it closes it */
+class DemonView : public juce::Component, private juce::Timer
+{
+public:
+    DemonView(HolyMolyProcessor &p, std::function<void()> close) : proc(p), onClose(std::move(close))
+    {
+        auto P = [this](int i) { return [this, i]() -> juce::RangedAudioParameter * { return proc.param(i); }; };
+        const Colour R(0xffff4030);
+        auto add = [this](auto *c, int x, int y, int w, int h) { addAndMakeVisible(*c); c->setBounds(x, y, w, h); parts.emplace_back(c); };
+        add(new SSeg(juce::StringArray{"OFF", "ON"}, R, P(P_DEMON)), 40, 86, 150, 30);
+        const int kx = 210;
+        const char *nm[] = {"UNISON", "DETUNE", "DRIFT", "SPREAD"};
+        const int pp[] = {P_DM_UNISON, P_DM_DETUNE, P_DM_DRIFT, P_DM_SPREAD};
+        for (int i = 0; i < 4; i++) add(new SKnob(P(pp[i]), nm[i], R, 42.0f), kx + i * 80, 66, 76, 88);
+        add(new SKnob(P(P_DM_SHAPER), "SHAPER", R, 42.0f), 560, 66, 76, 88);
+        add(new SSeg(juce::StringArray{"TUBE", "FOLD", "HARD"}, R, P(P_DM_DTYPE)), 660, 70, 170, 26);
+        add(new SKnob(P(P_DM_DRIVE), "DRIVE", R, 36.0f), 660, 100, 76, 84);
+        add(new SKnob(P(P_DM_MIX), "MIX", R, 36.0f), 750, 100, 76, 84);
+        for (int m = 0; m < NDMOD; m++) {
+            int x = 40 + (m / 4) * 460, y = 256 + (m % 4) * 40;
+            add(new SList(P(dmodP(m, MOD_SRC)), juce::String(m + 5), R), x, y, 160, 28);
+            add(new SBar(P(dmodP(m, MOD_AMT)), R), x + 166, y, 120, 28);
+            add(new SList(P(dmodP(m, MOD_DST)), "", R), x + 292, y, 140, 28);
+        }
+        startTimerHz(20);
+    }
+    ~DemonView() override { stopTimer(); for (auto *c : parts) delete c; }
+    static constexpr int W = 960, H = 440;
+    void paint(juce::Graphics &g) override
+    {
+        auto r = getLocalBounds().toFloat().reduced(2.0f);
+        g.setColour(Colour(0xaa000000)); g.fillRoundedRectangle(r.translated(0, 6), 12.0f);
+        juce::ColourGradient bg(Colour(0xff140608), r.getX(), r.getY(), Colour(0xff0a0306), r.getX(), r.getBottom(), false);
+        g.setGradientFill(bg); g.fillRoundedRectangle(r, 12.0f);
+        juce::ColourGradient haze(Colour(0x40ff3020), r.getX() + 80, r.getY(), Colour(0x00ff3020), r.getX() + 80, r.getY() + 260, true);
+        g.setGradientFill(haze); g.fillRoundedRectangle(r, 12.0f);
+        g.setColour(Colour(0xff5a1810)); g.drawRoundedRectangle(r, 12.0f, 1.4f);
+        corners(g, r.reduced(6.0f), Colour(0xccff4030), 14.0f, 1.6f);
+        g.setFont(title(24.0f));
+        glowText(g, "EXTREM DEMON", {40.0f, 16.0f, 400.0f, 34.0f}, juce::Justification::centredLeft, Colour(0xffff6a50), 1.4f);
+        g.setFont(label(13.0f)); g.setColour(DIM);
+        g.drawText("HOLYMOLY's own layer over the Evolver. Off: the Evolver as it is.", juce::Rectangle<float>(300, 24, 560, 20), juce::Justification::centredLeft);
+        g.setFont(label(13.5f)); g.setColour(TXT.withAlpha(0.8f));
+        g.drawText("MOD SLOTS 5 - 12", juce::Rectangle<float>(40, 224, 300, 20), juce::Justification::centredLeft);
+        g.drawText("DISTORTION 2", juce::Rectangle<float>(660, 48, 200, 18), juce::Justification::centredLeft);
+        // close
+        auto x = closeBox();
+        g.setColour(TXT.withAlpha(hoverX ? 0.95f : 0.6f));
+        g.drawLine(x.getX() + 6, x.getY() + 6, x.getRight() - 6, x.getBottom() - 6, 1.8f);
+        g.drawLine(x.getRight() - 6, x.getY() + 6, x.getX() + 6, x.getBottom() - 6, 1.8f);
+    }
+    juce::Rectangle<float> closeBox() const { return {(float)getWidth() - 46.0f, 14.0f, 28.0f, 28.0f}; }
+    void mouseMove(const juce::MouseEvent &e) override { bool h = closeBox().contains(e.position); if (h != hoverX) { hoverX = h; repaint(); } }
+    void mouseUp(const juce::MouseEvent &e) override { if (closeBox().contains(e.position) && onClose) onClose(); }
+    bool keyPressed(const juce::KeyPress &k) override { if (k == juce::KeyPress::escapeKey && onClose) { onClose(); return true; } return false; }
+    swtd::Found tipAt(juce::Component &c) { if (auto *pt = dynamic_cast<Part *>(&c)) return pt->tip(); return {}; }
+
+private:
+    void timerCallback() override { if (isShowing()) for (auto *c : parts) c->poll(); }
+    HolyMolyProcessor &proc;
+    std::function<void()> onClose;
+    std::vector<Part *> parts;
+    bool hoverX = false;
+};
+
+std::unique_ptr<juce::Component> makeDemonView(HolyMolyProcessor &p, std::function<void()> close)
+{
+    auto v = std::make_unique<DemonView>(p, std::move(close));
+    v->setSize(DemonView::W, DemonView::H);
+    v->setWantsKeyboardFocus(true);
+    return v;
+}
+swtd::Found demonTip(juce::Component &view, juce::Component &c)
+{
+    if (auto *d = dynamic_cast<DemonView *>(&view)) return d->tipAt(c);
+    return {};
 }

@@ -11,6 +11,7 @@ static const char *const ONOFF[] = {"Off", "On"};
 static const char *const POLES[] = {"2 Pole", "4 Pole"};
 static const char *const PREPOST[] = {"Post", "Pre"};
 static const char *const ENVSHAPE[] = {"Exponential", "Linear"};
+static const char *const DMDIST[] = {"Tube", "Fold", "Hard Clip"};
 const char *const LFOSHAPE_NAME[NLFOSHAPE] = {"Triangle", "Rev Saw", "Sawtooth", "Square", "Random"};
 const char *const PAN_NAME[NPANMODE] = {"Stereo 1", "Stereo 2", "Stereo 3", "Mono", "Rev Stereo 1", "Rev Stereo 2",
                                         "Rev Stereo 3"};
@@ -66,6 +67,9 @@ const char *const MODDST_NAME[NMODDST] = {
 #define MOD(n)                                                                                                          \
     C("mod" #n "_src", "Mod " #n " Source", NMODSRC, 0, MODSRC_NAME), S("mod" #n "_amt", "Mod " #n " Amount", -99, 99, 0), \
         C("mod" #n "_dst", "Mod " #n " Destination", NMODDST, 0, MODDST_NAME)
+#define DMOD(n)                                                                                                         \
+    C("dmod" #n "_src", "Demon Mod " #n " Source", NMODSRC, 0, MODSRC_NAME), S("dmod" #n "_amt", "Demon Mod " #n " Amount", -99, 99, 0), \
+        C("dmod" #n "_dst", "Demon Mod " #n " Destination", NMODDST, 0, MODDST_NAME)
 #define FIX(id, name, amt, dst)                                                                                         \
     S(id "_amt", name " Amount", -99, 99, amt), C(id "_dst", name " Destination", NMODDST, dst, MODDST_NAME)
 #define STEP(s, n) {"seq" #s "_" #n, "Seq " #s " Step " #n, 0, (s) == 1 ? STEP_REST : STEP_RESET, 0, K_STEP, nullptr}
@@ -144,7 +148,11 @@ const ParamDef PARAMS[NPARAM] = {
     C("seq2_dest", "Seq 2 Destination", NMODDST, MD_OFF, MODDST_NAME),
     C("seq3_dest", "Seq 3 Destination", NMODDST, MD_OFF, MODDST_NAME),
     C("seq4_dest", "Seq 4 Destination", NMODDST, MD_OFF, MODDST_NAME),
-    ROW(1), ROW(2), ROW(3), ROW(4)};
+    ROW(1), ROW(2), ROW(3), ROW(4),
+    B("demon", "EXTREM DEMON", 0), N("dm_unison", "Demon Unison", 1, 8, 4), N("dm_detune", "Demon Detune", 0, 100, 30),
+    N("dm_drift", "Demon Drift", 0, 100, 20), N("dm_spread", "Demon Spread", 0, 100, 70), N("dm_shaper", "Demon Shaper", 0, 100, 0),
+    C("dm_dtype", "Demon Dist Type", 3, 0, DMDIST), N("dm_drive", "Demon Drive", 0, 100, 0), N("dm_mix", "Demon Dist Mix", 0, 100, 100),
+    DMOD(1), DMOD(2), DMOD(3), DMOD(4), DMOD(5), DMOD(6), DMOD(7), DMOD(8)};
 
 static const char *const NOTE[12] = {"C ", "C#", "D ", "D#", "E ", "F ", "F#", "G ", "G#", "A ", "A#", "B "};
 
@@ -195,6 +203,7 @@ std::string tipName(int p)
     else if (p >= P_LFO1 && p < P_LFO_END) { sec = "LFOS"; n = n.substr(6); }
     else if (p >= P_MOD1 && p < P_MOD_END) { sec = "MODULATORS"; n = n.substr(6); }
     else if (p >= P_FIX1 && p < P_FIX_END) { sec = "MODULATORS"; n = (p - P_FIX1) % FIX_N == FIX_AMT ? "AMOUNT" : "DESTINATION"; }
+    else if (p >= P_DEMON) { sec = "EXTREM DEMON"; if (p == P_DEMON) n = "ON"; else if (p >= P_DMOD1) n = n.substr(n.find(' ', 10) + 1); else n = n.substr(6); }
     else if (p >= P_BPM) { sec = "SEQUENCER"; if (p >= P_STEP1) n = "1-16"; else if (p >= P_SEQ1_DEST) n = "DESTINATION"; }
     else { sec = "MISC PARAMETERS"; n = "VALUE"; }
     return sec + " " + n;

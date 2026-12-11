@@ -153,6 +153,43 @@ int main()
         CHECK(r.peak == 0.0f, "asleep: not silent (%.6f)", r.peak);
         CHECK(ms < 20.0, "asleep: ten seconds of nothing cost %.1f ms", ms);
     }
+    /* ---- EXTREM DEMON: switched on with nothing of it turned up, the sound is the Evolver's to the sample; turned all
+       the way (8 copies, full detune, drift, shaper, each distortion) on a 16-voice chord: finite, under -3 dBFS,
+       and what it costs */
+    {
+        auto run = [&](bool on, int uni, int shp, int drv, int typ, int n = 48000) {
+            Engine e;
+            e.prepare(sr);
+            e.setVoices(16);
+            Program p;
+            programInit(p);
+            p.p[P_DEMON] = on;
+            p.p[P_DM_UNISON] = (int16_t)uni;
+            p.p[P_DM_SHAPER] = (int16_t)shp;
+            p.p[P_DM_DRIVE] = (int16_t)drv;
+            p.p[P_DM_DTYPE] = (int16_t)typ;
+            p.p[P_DM_DETUNE] = 100;
+            p.p[P_DM_DRIFT] = 100;
+            p.p[P_VOICE_VOL] = 100;
+            e.setProgram(p);
+            for (int k : {36, 48, 55, 60, 64, 67, 71, 74, 79, 83, 86, 91})
+                e.noteOn(k, 1.0f);
+            return play(e, n);
+        };
+        auto a0 = run(false, 4, 0, 0, 0), a1 = run(true, 1, 0, 0, 0);
+        float d = 0.0f;
+        for (size_t i = 0; i < a0.L.size(); i++) d = std::max(d, std::fabs(a0.L[i] - a1.L[i]));
+        CHECK(d < 1e-6f, "EXTREM DEMON on with nothing turned up changes the sound (%.6f)", d);
+        for (int typ = 0; typ < 3; typ++) {
+            auto t0 = std::chrono::steady_clock::now();
+            auto r = run(true, 8, 100, 100, typ);
+            double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            bool fin = true;
+            for (float x : r.L) fin = fin && std::isfinite(x);
+            CHECK(fin && r.peak <= 0.7080f, "EXTREM DEMON flat out (type %d): peak %.3f", typ, r.peak);
+            if (typ == 0) std::printf("EXTREM DEMON, 16 voices x 8 copies, 1 s: %.0f ms (%.1f %% of one core)\n", ms, ms / 10.0);
+        }
+    }
     /* ---- hanging and cut notes: a DAW's next chord sharing a note (its note-on before the old note-off) keeps the
        note sounding; a program changed to mono while keys are down, then the keys let go: silence */
     {
@@ -352,7 +389,7 @@ int main()
         CHECK(back.size() == 1, "syx: %d programs back", (int)back.size());
         if (back.size() == 1) {
             int diff = 0;
-            for (int i = 0; i < NPARAM; i++)
+            for (int i = 0; i < P_STEP_END; i++)   /* (the Evolver's own; EXTREM DEMON is not in its .syx) */
                 if (i != P_HP_FREQ && i != P_DIST && back[0].p[i] != p.p[i]
                     && !(i >= oscP(0, OSC_FM) && i <= oscP(1, OSC_SHSEQ) && (i - P_OSC1) % OSC_N >= OSC_FM)) {   /* (FM, ring, shape seq: osc 3 and 4 only) */
                     if (diff < 5) std::printf("  syx: %s %d -> %d\n", PARAMS[i].id, p.p[i], back[0].p[i]);

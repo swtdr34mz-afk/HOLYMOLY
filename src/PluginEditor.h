@@ -73,7 +73,8 @@ public:
     }
     /* the look: 5 (A, cobalt and amber) or 6 (B, indigo and red) */
     void setLookTheme(int t);
-    std::function<void()> onStudio;             /* STUDIO: the mouse's view */
+    std::function<void()> onStudio;
+    std::function<void()> onDemon;              /* EXTREM DEMON's page */             /* STUDIO: the mouse's view */
 
 private:
     void timerCallback() override;
@@ -112,6 +113,8 @@ private:
     swtd::ValueEntry values { this, tips };     /* Cmd/Ctrl-click a control: type its value */
     swtd::HelpButton help { "holymoly" };
     std::unique_ptr<StudioView> studio;
+    std::unique_ptr<juce::Component> demon;      /* EXTREM DEMON's page, over either view */
+    void showDemon(bool on);
     std::unique_ptr<welcome::Card> welcomeCard;   /* the first start of a new player (SwtdWelcome.h) */
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HolyMolyEditor)
 };
