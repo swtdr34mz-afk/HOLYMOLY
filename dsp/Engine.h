@@ -43,6 +43,8 @@ public:
     /* a wave from an owner's Evolver (its waveshape dump) in place of HOLYMOLY's own: n 0..127, 128 points -1..1;
        data null: HOLYMOLY's own again */
     void setWave(int n, const float *data);
+    /* VCM: every voice its own small, fixed character (0..1) */
+    void setVcm(float amount);
     void setTune(int coarse, int fineCents) { tuneSemis = (float)coarse + (float)fineCents * 0.01f; }
     void noteOn(int note, float vel);            /* vel 0..1 */
     void noteOff(int note);

@@ -58,22 +58,24 @@ std::vector<Program> build()
         {fixP(FX_PRESSURE, FIX_AMT), 20}, {fixP(FX_PRESSURE, FIX_DST), MD_LP},
         {tapP(0, TAP_TIME), 130}, {tapP(0, TAP_AMT), 26}, {tapP(1, TAP_TIME), 141}, {tapP(1, TAP_AMT), 16}, {P_DFB1, 42},
         {P_SLOP, 3}, {P_VOICE_VOL, 92}}));
-    /* SIGNATURE 3, the bass: mono, a triangle synced to a saw an octave below it, envelope 3 sweeping the synced
-       triangle's pitch down (the growl), a digital square-ish wave two octaves down as the floor; the 4-pole filter
-       with velocity, distortion with its gate, fingered glide; mod wheel: a fast LFO on the cutoff */
-    v.push_back(make("SIG Sync Monster", {
+    /* SIGNATURE 3, the bass: mono and clean - a sawtooth left, a square an octave down right (a few cents apart, its
+       width breathing slowly), the digital sine an octave down under both as the floor; the 4-pole filter snaps open
+       with velocity and settles, a short fingered glide; no distortion - the Curtis' own bite. Mod wheel: a slow wah,
+       pressure: brighter */
+    v.push_back(make("SIG Deep Current", {
         {P_KEYMODE, KG_MONO * NKEYPRIO + KP_LAST},
-        {oscP(0, OSC_FREQ), 72}, {oscP(0, OSC_SHAPE), 1}, {oscP(0, OSC_LEVEL), 70}, {oscP(0, OSC_GLIDE), 112},
-        {oscP(1, OSC_FREQ), 48}, {oscP(1, OSC_SHAPE), 0}, {oscP(1, OSC_LEVEL), 45}, {oscP(1, OSC_GLIDE), 112},
-        {oscP(2, OSC_FREQ), 36}, {oscP(2, OSC_SHAPE), 2}, {oscP(2, OSC_LEVEL), 34}, {oscP(2, OSC_GLIDE), 112},
-        {oscP(3, OSC_LEVEL), 0}, {P_SYNC, 1},
-        {P_LP_FREQ, 88}, {P_LP_RES, 36}, {P_LP_ENV, 48}, {P_LP_VEL, 55}, {P_LP_KEY, 50},
-        {P_LP_ATT, 0}, {P_LP_DEC, 45}, {P_LP_SUS, 20}, {P_LP_REL, 30},
-        {P_VCA_ATT, 0}, {P_VCA_DEC, 55}, {P_VCA_SUS, 80}, {P_VCA_REL, 22}, {P_VCA_VEL, 30}, {P_PAN, PN_MONO},
-        {P_E3_DEST, MD_O1_FREQ}, {P_E3_AMT, 45}, {P_E3_DEC, 40}, {P_E3_SUS, 0}, {P_E3_REL, 20},
-        {lfoP(0, LFO_FREQ), 100}, {lfoP(0, LFO_DEST), MD_LP},
-        {fixP(FX_MODWHEEL, FIX_AMT), 25}, {fixP(FX_MODWHEEL, FIX_DST), MD_L1_AMT},
-        {P_DIST, 28}, {P_FB_FREQ, 12}, {P_FB_LEVEL, 14}, {P_VOICE_VOL, 100}}));
+        {oscP(0, OSC_SHAPE), 0}, {oscP(0, OSC_LEVEL), 55}, {oscP(0, OSC_GLIDE), 106},
+        {oscP(1, OSC_FREQ), 60}, {oscP(1, OSC_SHAPE), 53}, {oscP(1, OSC_FINE), 4}, {oscP(1, OSC_LEVEL), 44}, {oscP(1, OSC_GLIDE), 106},
+        {oscP(2, OSC_FREQ), 48}, {oscP(2, OSC_SHAPE), 0}, {oscP(2, OSC_LEVEL), 46}, {oscP(2, OSC_GLIDE), 106},
+        {oscP(3, OSC_LEVEL), 0},
+        {P_LP_FREQ, 80}, {P_LP_RES, 26}, {P_LP_ENV, 62}, {P_LP_VEL, 45}, {P_LP_KEY, 40},
+        {P_LP_ATT, 0}, {P_LP_DEC, 46}, {P_LP_SUS, 22}, {P_LP_REL, 24},
+        {P_VCA_ATT, 0}, {P_VCA_DEC, 60}, {P_VCA_SUS, 88}, {P_VCA_REL, 20}, {P_VCA_VEL, 25}, {P_PAN, PN_ST3},
+        {lfoP(0, LFO_FREQ), 22}, {lfoP(0, LFO_AMT), 12}, {lfoP(0, LFO_DEST), MD_O2_PW},
+        {lfoP(1, LFO_FREQ), 58}, {lfoP(1, LFO_DEST), MD_LP},
+        {fixP(FX_MODWHEEL, FIX_AMT), 30}, {fixP(FX_MODWHEEL, FIX_DST), MD_L2_AMT},
+        {fixP(FX_PRESSURE, FIX_AMT), 18}, {fixP(FX_PRESSURE, FIX_DST), MD_LP},
+        {P_SLOP, 2}, {P_VOICE_VOL, 96}}));
     return v;
 }
 const std::vector<Program> ALL = build();

@@ -31,6 +31,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout HolyMolyProcessor::createLay
                                                             juce::StringArray{"4 Voices", "8 Voices", "16 Voices"}, 1));
     /* START/STOP: the sequencer running (a host can automate it; not part of a program) */
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"seq_run", 1}, "Seq Start/Stop", false));
+    /* VCM: every voice its own small, fixed character (0: all alike) */
+    layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"vcm", 1}, "VCM", juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 0.0f,
+                                                           juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return v < 0.5f ? juce::String("OFF") : juce::String((int)v) + " %"; })));
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"host_sync", 1}, "Host Sync", true));
     layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{"transpose", 1}, "Transpose", -2, 2, 0));
     layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{"master_coarse", 1}, "Master Coarse", -12, 12, 0));
@@ -502,6 +505,7 @@ void HolyMolyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mid
         sentVoices = voices;
     }
     transpose = (int)std::lround(apvts.getRawParameterValue("transpose")->load());
+    engine.setVcm(apvts.getRawParameterValue("vcm")->load() / 100.0f);
     engine.setTune((int)std::lround(apvts.getRawParameterValue("master_coarse")->load()),
                    (int)std::lround(apvts.getRawParameterValue("master_fine")->load()));
 

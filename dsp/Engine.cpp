@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (HOLYMOLY) */
 #include "Engine.h"
+#include "swtd_vcm.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -287,7 +288,12 @@ struct Voice {
 
 struct Engine::Impl {
     Voice v[MAXV];
-    float waves[NWAVES][WAVE_N + 1];                  /* (its own copy: an owner's waves can take their places) */
+    float waves[NWAVES][WAVE_N + 1];
+    swtd_vcm_card_t vcm[MAXV];                        /* (VCM: each voice its card) */
+    float vcmAmt = -1.0f;
+    /* how often each key is down (a DAW may start a note again before it ends the old one) */
+    unsigned char keyCount[128] = {};
+    uint32_t keyAgain[128] = {}, keyClock = 0;                  /* (its own copy: an owner's waves can take their places) */
     float srOS = 88200.0f;
     uint32_t ageN = 0, noise = 0x2545F491u;
     /* the controllers */
@@ -325,6 +331,7 @@ Engine::Engine()
 {
     programInit(prog);
     d = new Impl();
+    setVcm(0.0f);
     std::memcpy(d->waves, waves().t, sizeof d->waves);
 }
 Engine::~Engine() { delete d; }
@@ -363,6 +370,15 @@ void Engine::setVoices(int n)
         for (int i = n; i < MAXV; i++)
             d->v[i].on = d->v[i].gate = false;
     nVoices = n;
+}
+
+void Engine::setVcm(float amount)
+{
+    amount = clampf(amount, 0.0f, 1.0f);
+    if (amount == d->vcmAmt)
+        return;
+    d->vcmAmt = amount;
+    swtd_vcm_make(d->vcm, MAXV, 1, swtd_vcm_seed("holymoly"), amount);
 }
 
 void Engine::setWave(int n, const float *data)
@@ -410,7 +426,12 @@ void Engine::noteOn(int note, float vel)
 {
     const int16_t *P = prog.p;
     const int km = P[P_KEYMODE], group = km / NKEYPRIO;
-    d->heldVel[note & 127] = vel;
+    note &= 127;
+    if (d->keyCount[note] > 0)
+        d->keyAgain[note] = d->keyClock;
+    if (d->keyCount[note] < 255)
+        d->keyCount[note]++;
+    d->heldVel[note] = vel;
     d->held.erase(std::remove(d->held.begin(), d->held.end(), note), d->held.end());
     d->held.push_back(note);
     bool ks[NLFO];
@@ -499,7 +520,27 @@ void Engine::noteOff(int note)
 {
     const int16_t *P = prog.p;
     const int km = P[P_KEYMODE], group = km / NKEYPRIO;
+    note &= 127;
+    /* the same note again before its end (a DAW's next chord sharing a note: its note-on before the old note-off):
+       the old note-off does not cut the new note */
+    if (d->keyCount[note] > 1 && d->keyClock - d->keyAgain[note] < 1024) {
+        d->keyCount[note]--;
+        return;
+    }
+    d->keyCount[note] = 0;
     d->held.erase(std::remove(d->held.begin(), d->held.end(), note), d->held.end());
+    /* every voice this key plays lets go - whatever the key mode is now (a program changed while the key was down) */
+    for (int i = 0; i < MAXV; i++) {
+        Voice &v = d->v[i];
+        if (v.gate && v.key == note && !v.seqVoice && (group == KG_POLY || i >= (group == KG_MONO ? 1 : std::min(nVoices, 8)))) {
+            if (d->sustain)
+                v.sus = true;
+            else
+                for (auto &e : v.e)
+                    releaseEnv(e);
+            v.gate = false;
+        }
+    }
     if (group == KG_POLY) {
         for (int i = 0; i < nVoices; i++) {
             Voice &v = d->v[i];
@@ -588,6 +629,7 @@ void Engine::mpeSlide(int ch, float v)
 void Engine::allOff()
 {
     d->held.clear();
+    std::memset(d->keyCount, 0, sizeof d->keyCount);
     for (int i = 0; i < MAXV; i++) {
         Voice &v = d->v[i];
         v.gate = v.sus = false;
@@ -598,6 +640,7 @@ void Engine::allOff()
 void Engine::panic()
 {
     d->held.clear();
+    std::memset(d->keyCount, 0, sizeof d->keyCount);
     for (int i = 0; i < MAXV; i++) {
         Voice &v = d->v[i];
         v.gate = v.sus = v.on = v.seqVoice = false;
@@ -744,6 +787,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
     const float slopAmt = (float)P[P_SLOP] * 2.5f;  /* cents */
     const int xp = P[P_XPOSE];
 
+    D.keyClock += (uint32_t)n;
     for (int at = 0; at < n; at += CH) {
         const int m = std::min(CH, n - at);
         const double secs = (double)m / (double)sr;
@@ -975,7 +1019,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                         v.slopT[o] = rndF(v.rnd) * slopAmt;
                     v.slop[o] += (v.slopT[o] - v.slop[o]) * 0.01f;
                 }
-                float semi = v.pitch[o] + bendSemi + v.slop[o] * 0.01f + v.uni * (o & 1 ? -1.0f : 1.0f) + tuneSemis
+                float semi = v.pitch[o] + bendSemi + v.slop[o] * 0.01f + D.vcm[vi].cents * 0.01f + v.uni * (o & 1 ? -1.0f : 1.0f) + tuneSemis
                              + 0.5f * (M[MD_O1_FREQ + o] + M[MD_OALL_FREQ]);
                 hz[o] = clampf(hzOf(semi), 1.0f, srOS * 0.45f);
                 lev[o] = clampf((float)P[oscP(o, OSC_LEVEL)] + M[MD_O1_LEV + o] + M[MD_OALL_LEV], 0.0f, 100.0f) * 0.01f;
@@ -1010,7 +1054,8 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                  (float)P[P_E3_REL] + M[MD_E3_REL] + M[MD_EALL_REL], envSeconds((float)P[P_E3_DELAY]) * ((float)P[P_E3_DELAY] > 0 ? 1.0f : 0.0f)}};
             float ec[3][3];                            /* per stage: the per-sample coefficient (exp) or step (linear) */
             for (int k = 0; k < 3; k++) {
-                float ta = envSeconds(es[k].a), td = envSeconds(es[k].dcy), tr = envSeconds(es[k].r);
+                const float ve = D.vcm[vi].env;
+                float ta = envSeconds(es[k].a) * ve, td = envSeconds(es[k].dcy) * ve, tr = envSeconds(es[k].r) * ve;
                 if (expo) {
                     ec[k][0] = 1.0f - std::exp(-1.0f / (ta * 0.45f * sr));
                     ec[k][1] = 1.0f - std::exp(-1.0f / (td * 0.25f * sr));
@@ -1026,7 +1071,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             const float envAmt = clampf((float)P[P_LP_ENV] + M[MD_E1_AMT] + M[MD_EALL_AMT], -99.0f, 99.0f) * (164.0f / 99.0f) / 1.3f;   /* (99: the whole range) */
             const float split = clampf((float)P[P_LP_SPLIT] + M[MD_LPSPLIT], 0.0f, 100.0f) * 0.24f;
             float cutBase = (float)P[P_LP_FREQ] + M[MD_LP] + filtKey * keyAmt + v.mslide * 80.0f - 29.0f;
-            float cutT[2] = {cutBase + split + M[MD_LEFT_LP], cutBase - split + M[MD_RIGHT_LP]};
+            float cutT[2] = {cutBase + split + M[MD_LEFT_LP] + D.vcm[vi].cutoff * 12.0f, cutBase - split + M[MD_RIGHT_LP] + D.vcm[vi].cutoff2 * 12.0f};
             for (int c = 0; c < 2; c++) {
                 if (v.cutSm[c] < -900.0f)
                     v.cutSm[c] = cutT[c];
@@ -1291,8 +1336,8 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                     bL = std::floor(clampf(bL, -1.0f, 1.0f) * 32767.0f / q) * q / 32767.0f;
                     bR = std::floor(clampf(bR, -1.0f, 1.0f) * 32767.0f / q) * q / 32767.0f;
                 }
-                outL[i] += bL * voiceVol;
-                outR[i] += bR * voiceVol;
+                outL[i] += bL * voiceVol * D.vcm[vi].level;
+                outR[i] += bR * voiceVol * D.vcm[vi].level;
             }
             if (peak > 1.5f)
                 anyClip = true;

@@ -83,6 +83,34 @@ int main()
         CHECK(r.peak > 0.05f, "the init patch is nearly silent (%.3f)", r.peak);
         CHECK(r.peak <= 0.7080f, "the init patch over -3 dBFS (%.3f)", r.peak);
     }
+    /* ---- hanging and cut notes: a DAW's next chord sharing a note (its note-on before the old note-off) keeps the
+       note sounding; a program changed to mono while keys are down, then the keys let go: silence */
+    {
+        Engine e;
+        e.prepare(sr);
+        Program p;
+        programInit(p);
+        p.p[P_VCA_REL] = 10;
+        e.setProgram(p);
+        e.noteOn(60, 0.8f);
+        play(e, 4800);
+        e.noteOn(60, 0.8f);                          /* (the next chord's note-on first) */
+        e.noteOff(60);                               /* (then the old chord's note-off) */
+        auto r = play(e, 24000);
+        CHECK(rms(r.L, 19200, 24000) > 0.01f, "a note shared by two chords was cut by the old note-off");
+        e.noteOff(60);
+        r = play(e, 48000);
+        CHECK(rms(r.L, 38400, 48000) < 1e-4f, "the shared note hangs after its last note-off");
+        e.noteOn(48, 0.8f); e.noteOn(52, 0.8f); e.noteOn(55, 0.8f);
+        play(e, 4800);
+        Program m = p;
+        m.p[P_KEYMODE] = KG_MONO * NKEYPRIO + KP_LAST;
+        e.setProgram(m);
+        play(e, 4800);
+        e.noteOff(48); e.noteOff(52); e.noteOff(55);
+        r = play(e, 48000);
+        CHECK(rms(r.L, 38400, 48000) < 1e-4f, "notes hang after a change to mono while the keys were down");
+    }
     /* ---- a long release still sounds a second after the key (the coefficients exact, not capped) */
     {
         Engine e;
@@ -197,6 +225,46 @@ int main()
             auto r = play(e, 24000, 64 + (int)(rng() % 400));
             CHECK(r.finite, "random patch %d: not finite", t);
             CHECK(r.peak <= 0.7080f, "random patch %d: over -3 dBFS (%.3f)", t, r.peak);
+        }
+    }
+    /* ---- like a host: re-prepared at other rates while notes sound, blocks of any size (1..2048), every parameter
+       at its ends, MPE pressure and bends, VCM full - finite and under -3 dBFS all the way */
+    {
+        std::mt19937 rng(2026);
+        Engine e;
+        e.prepare(48000.0);
+        e.setVcm(1.0f);
+        for (int round = 0; round < 12; round++) {
+            Program p;
+            programInit(p);
+            for (int i = 0; i < P_STEP1; i++) {
+                const ParamDef &d = PARAMS[i];
+                if (i == P_VOICE_VOL || i == P_TRIGGER)
+                    continue;
+                p.p[i] = (int16_t)(rng() % 2 ? d.hi : d.lo);
+            }
+            e.setProgram(p);
+            for (int k = 0; k < 8; k++)
+                e.noteOn(20 + (int)(rng() % 90), (float)(rng() % 128) / 127.0f);
+            const double rates[] = {44100.0, 48000.0, 88200.0, 96000.0, 192000.0, 22050.0};
+            if (round % 3 == 2)
+                e.prepare(rates[rng() % 6]);
+            std::vector<float> L(2048), R(2048);
+            bool fin = true;
+            float pk = 0.0f;
+            for (int b = 0; b < 40; b++) {
+                int n = 1 + (int)(rng() % 2048);
+                e.render(nullptr, nullptr, L.data(), R.data(), n);
+                for (int i = 0; i < n; i++) {
+                    fin = fin && std::isfinite(L[(size_t)i]) && std::isfinite(R[(size_t)i]);
+                    pk = std::max(pk, std::max(std::fabs(L[(size_t)i]), std::fabs(R[(size_t)i])));
+                }
+                if (b % 7 == 3)
+                    e.noteOff(20 + (int)(rng() % 90));
+            }
+            CHECK(fin, "host round %d: not finite", round);
+            CHECK(pk <= 0.7080f, "host round %d: over -3 dBFS (%.3f)", round, pk);
+            e.allOff();
         }
     }
     /* ---- the .syx round trip: a program out and in again is the same */

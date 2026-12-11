@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz (HOLYMOLY) */
 #include "Params.h"
 #include <cstdio>
+#include <cmath>
 #include <cstring>
 
 namespace hm
@@ -147,8 +148,40 @@ const ParamDef PARAMS[NPARAM] = {
 
 static const char *const NOTE[12] = {"C ", "C#", "D ", "D#", "E ", "F ", "F#", "G ", "G#", "A ", "A#", "B "};
 
+/* the value in its own units, as the engine makes it (Hz, ms, s); 0: none */
+static int unitText(int p, int v, char *out, int n)
+{
+    auto hz = [&](float f) { return f >= 1000.0f ? std::snprintf(out, (size_t)n, "%.1fk", f / 1000.0f) : std::snprintf(out, (size_t)n, f >= 10.0f ? "%.0fHz" : "%.1fHz", f); };
+    auto sec = [&](float t) { return t >= 1.0f ? std::snprintf(out, (size_t)n, "%.1fs", t) : std::snprintf(out, (size_t)n, "%.0fms", t * 1000.0f); };
+    auto envS = [](float x) { float t = 0.0006f + 3.0f * std::pow(x / 99.0f, 2.8f); return x > 99.0f ? t * (1.0f + (x - 99.0f) * 0.12f) : t; };
+    if (p == P_LP_FREQ)
+        return hz(std::fmin(440.0f * std::exp2(((float)v - 29.0f - 69.0f) / 12.0f), 20000.0f));
+    if (p == P_HP_FREQ)
+        return v ? hz(20.0f * std::pow(800.0f, (float)v / 99.0f)) : 0;
+    if (p == P_LP_ATT || p == P_LP_DEC || p == P_LP_REL || p == P_VCA_ATT || p == P_VCA_DEC || p == P_VCA_REL || p == P_E3_ATT
+        || p == P_E3_DEC || p == P_E3_REL || p == P_E3_DELAY)
+        return sec(envS((float)v));
+    if (p >= P_LFO1 && p < P_LFO_END && (p - P_LFO1) % LFO_N == LFO_FREQ && v <= 150) {
+        float f = v <= 90 ? (1.0f / 30.0f) * std::pow(240.0f, (float)v / 90.0f) : 8.0f * std::exp2(((float)v - 90.0f) / 12.0f);
+        return f < 1.0f ? std::snprintf(out, (size_t)n, "%.2fHz", f) : hz(f);
+    }
+    if (p >= P_TAP1 && p < P_TAP_END && (p - P_TAP1) % TAP_N == TAP_TIME && v <= 150) {
+        float f = (float)v, t = f < 22.0f ? f / 22.0f * 0.000478f
+                                   : f <= 94.0f ? 1.0f / (2093.0f * std::exp2(-(f - 22.0f) / 12.0f)) : 0.0306f * std::pow(1000.0f / 30.6f, (f - 94.0f) / 56.0f);
+        return t < 0.01f ? std::snprintf(out, (size_t)n, "%.1fms", t * 1000.0f) : sec(t);
+    }
+    return 0;
+}
+
 void paramText(int p, int v, char *out, int n)
 {
+    if (p >= 0 && p < NPARAM && n > 24) {
+        char u[24];
+        if (unitText(p, v, u, sizeof u) > 0) {
+            std::snprintf(out, (size_t)n, "%d  %s", v, u);
+            return;
+        }
+    }
     if (p < 0 || p >= NPARAM) {
         std::snprintf(out, (size_t)n, "%d", v);
         return;
