@@ -1201,7 +1201,7 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
         if (c->isVisible())
             keepOut.push_back(c->getBounds().toFloat());
     rvart::wear(g, face, 1.0f / sc, {{820, A2}, {742, A2}, {744, A1}, {1772, 648}, {218, A2}, {1040, A3}}, keepOut);
-    rvart::lampReflection(g, face, 1.0f / sc);
+    /* (the lamp now mirrors in the coat itself: drawPanelFace) */
     /* the knobs and the keys, rendered with their shadows on the panel (each a little different) */
     int seed = 1;
     for (auto *c : getChildren()) {
