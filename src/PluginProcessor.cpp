@@ -10,6 +10,7 @@
 #include "PluginEditor.h"
 #include "SyxImport.h"
 #include "BinaryData.h"
+#include "SwtdFolder.h"
 
 using namespace hm;
 
@@ -208,7 +209,7 @@ void HolyMolyProcessor::setCompare(bool on)
 
 juce::File HolyMolyProcessor::programFolder()
 {
-    return pdlg::docsOrAppData().getChildFile("HOLYMOLY").getChildFile("Programs");
+    return swtd::folder::of("HOLYMOLY").getChildFile("Programs");
 }
 
 void HolyMolyProcessor::programToXml(const Program &p, juce::XmlElement &x)

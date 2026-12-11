@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Your own files (presets, settings) now live together in one main folder, Documents/swtdr34mz/<plugin>, instead of a folder per plugin directly in Documents. An existing folder moves in by itself on the first start. <!-- no-announce -->
+
 ## 1.0.0
 - HOLYMOLY: the first version - an analog/digital hybrid polysynth in the spirit of the DSI Poly Evolver, 4, 8 or 16 voices.
 - Two analog and two digital oscillators per voice (96 waves, FM and ring mod), a stereo Curtis-style low pass, tuned feedback, a three-tap delay, distortion, high pass and OUTPUT HACK.
