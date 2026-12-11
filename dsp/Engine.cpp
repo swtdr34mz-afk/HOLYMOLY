@@ -328,7 +328,7 @@ struct Engine::Impl {
     std::vector<double> taps;
     float tapBpm = 0.0f;
     int tapFrom = -1;
-    bool hostPlaying = false, hostSync = true, hostWasPlaying = false;
+    bool hostPlaying = false, hostSync = false, hostWasPlaying = false;
     double hostPpq = 0.0, hostBpm = 120.0;
     /* the input */
     float inPeak = 0.0f, inEnv = 0.0f;
@@ -790,7 +790,9 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
         else
             gatedRun = extTrigger(trig) ? D.extGate : !D.held.empty();
     }
-    const bool seqOn = running || gatedRun;
+    /* HOST SYNC with the host stopped: a running sequencer waits (armed) and starts with the host's play */
+    const bool hostHold = D.hostSync && !D.hostPlaying && running;
+    const bool seqOn = (running && !hostHold) || gatedRun;
     if (followHost && running && !D.hostWasPlaying)
         seqReset();
     D.hostWasPlaying = followHost;

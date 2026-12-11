@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fix: with HOST SYNC on, the sequencer no longer plays while the DAW is stopped - it waits and starts with the DAW's play, from the start of the bar (the standalone keeps its own clock)
 
 ## 1.1.0
 - New: HOLYMOLY mode, a red switch next to HOST SYNC. Off, HOLYMOLY is the Evolver exactly as before. On: unison up to 8 copies per key with detune, drift and stereo spread, a wavefolder before the filter, a second distortion after it (Tube, Fold, Hard Clip, with drive and mix) and 8 more mod slots
