@@ -750,7 +750,7 @@ void Panel::build()
     /* ---- the name and TRANSPOSE (its five lights, DOWN, UP) */
     {
         auto *tr = glob("transpose");
-        leds({70, 186, 120, 12}, 5, [tr](int i) { return (int)std::lround(tr->convertFrom0to1(tr->getValue())) == i - 2 ? 1.0f : 0.0f; }, {}, true);
+        leds({87, 186, 120, 12}, 5, [tr](int i) { return (int)std::lround(tr->convertFrom0to1(tr->getValue())) == i - 2 ? 1.0f : 0.0f; }, {}, true);
         auto stepT = [this, tr](int d) {
             int v = juce::jlimit(-2, 2, (int)std::lround(tr->convertFrom0to1(tr->getValue())) + d);
             tr->beginChangeGesture();
@@ -758,8 +758,8 @@ void Panel::build()
             tr->endChangeGesture();
             touchGlobal(tr);
         };
-        button(96, 222, [stepT] { stepT(-1); }, [] { return false; }, "DOWN")->param = [tr] { return tr; };
-        button(164, 222, [stepT] { stepT(1); }, [] { return false; }, "UP")->param = [tr] { return tr; };
+        button(113, 222, [stepT] { stepT(-1); }, [] { return false; }, "DOWN")->param = [tr] { return tr; };
+        button(181, 222, [stepT] { stepT(1); }, [] { return false; }, "UP")->param = [tr] { return tr; };
     }
     /* ---- ENVELOPE 3 */
     {
@@ -1002,14 +1002,14 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
         g.setFont(font(Face::logo, 44.0f).withExtraKerningFactor(0.02f));
         g.drawText("HOLYMOLY", Rectangle<float>(44.0f, 52.0f, 206.0f, 50.0f), Justification::centred, false);
         /* the maker's logo over the name, where the Evolver prints "POLY" - in its colour */
-        drawTag(g, Rectangle<float>(41.0f, 31.0f, 160.0f, 22.0f), col::amber, RectanglePlacement::xLeft | RectanglePlacement::yMid);
+        drawTag(g, Rectangle<float>(47.0f, 31.0f, 200.0f, 22.0f), col::amber, RectanglePlacement::centred);   /* (centred over the name) */
         small({44, 106, 206, 16}, "ANALOG / DIGITAL  POLY SYNTH", Justification::centred, 8.0f);
         const char *tp[5] = {"-2", "-1", "0", "+1", "+2"};
         for (int i = 0; i < 5; i++)
-            small(C(79.0f + 24.0f * (float)i, 168, 24, 12), tp[i], Justification::centred, 8.5f);
-        legend(130, 150, "TRANSPOSE", 10.0f);
-        under(96, 222, "DOWN", 20.0f);
-        under(164, 222, "UP", 20.0f);
+            small(C(99.0f + 24.0f * (float)i, 168, 24, 12), tp[i], Justification::centred, 8.5f);
+        legend(147, 150, "TRANSPOSE", 10.0f);
+        under(113, 222, "DOWN", 20.0f);
+        under(181, 222, "UP", 20.0f);
     }
     /* ---- ENVELOPE 3 */
     sec(262, B1T, 590, B1B, "ENVELOPE 3");
