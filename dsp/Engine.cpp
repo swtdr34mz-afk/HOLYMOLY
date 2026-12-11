@@ -328,7 +328,7 @@ struct Engine::Impl {
     std::vector<double> taps;
     float tapBpm = 0.0f;
     int tapFrom = -1;
-    bool hostPlaying = false, hostSync = true, hostWasPlaying = false;
+    bool hostPlaying = false, hostSync = false, hostWasPlaying = false;
     double hostPpq = 0.0, hostBpm = 120.0;
     /* the input */
     float inPeak = 0.0f, inEnv = 0.0f;
@@ -790,7 +790,9 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
         else
             gatedRun = extTrigger(trig) ? D.extGate : !D.held.empty();
     }
-    const bool seqOn = running || gatedRun;
+    /* HOST SYNC with the host stopped: a running sequencer waits (armed) and starts with the host's play */
+    const bool hostHold = D.hostSync && !D.hostPlaying && running;
+    const bool seqOn = (running && !hostHold) || gatedRun;
     if (followHost && running && !D.hostWasPlaying)
         seqReset();
     D.hostWasPlaying = followHost;
@@ -957,7 +959,10 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
 
         for (int vi = 0; vi < nVoices; vi++) {
             Voice &v = D.v[vi];
+            /* the sequencer's triggers: its own voice (poly) or every voice (mono, unison, gated modes); its
+               modulation reaches every voice that sounds, as on the original - not only voice 1 */
             const bool usesSeq = seqOn && (autoT || group != KG_POLY ? true : (vi == 0));
+            const bool seqMod = seqOn;
             /* the sequencer's triggers: its own voice, or (gated modes) every voice whose key is down */
             if (usesSeq && (stepTrig || stepGateEnds)) {
                 bool seqEnvs = trig == TR_SEQ_KEY || trig == TR_SEQ || autoT;
@@ -1028,14 +1033,14 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             const float velN = v.vel;
             const float e1 = v.e[0].v, e2 = v.e[1].v, e3 = v.e[2].v;
             add(P[P_E3_DEST], e3 * (float)P[P_E3_AMT] * (1.0f - (float)P[P_E3_VEL] * 0.01f * (1.0f - velN)));
-            if (usesSeq)
+            if (seqMod)
                 for (int s = 0; s < NSEQ; s++)
                     if (P[P_SEQ1_DEST + s] != MD_SEQCLOCK)
                         add(P[P_SEQ1_DEST + s], D.seqVal[s]);
             const float press = clampf(D.press + v.mpress, 0.0f, 1.0f);
             auto src = [&](int s) -> float {
                 switch (s) {
-                case MS_SEQ1: case MS_SEQ2: case MS_SEQ3: case MS_SEQ4: return usesSeq ? D.seqVal[s - MS_SEQ1] * 0.01f : 0.0f;
+                case MS_SEQ1: case MS_SEQ2: case MS_SEQ3: case MS_SEQ4: return seqMod ? D.seqVal[s - MS_SEQ1] * 0.01f : 0.0f;
                 case MS_LFO1: case MS_LFO2: case MS_LFO3: case MS_LFO4: return lfoW[s - MS_LFO1];
                 case MS_FILTENV: return e1;
                 case MS_VCAENV: return e2;
@@ -1102,8 +1107,8 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             float pw1 = sh1 >= 3 ? clampf((float)(sh1 - 3) + M[MD_O1_PW] + M[MD_OALL_PW], 0.0f, 99.0f) / 99.0f : 0.5f;
             float pw2 = sh2 >= 3 ? clampf((float)(sh2 - 3) + M[MD_O2_PW] + M[MD_OALL_PW], 0.0f, 99.0f) / 99.0f : 0.5f;
             int w3 = P[oscP(2, OSC_SHAPE)], w4 = P[oscP(3, OSC_SHAPE)];
-            if (P[oscP(2, OSC_SHSEQ)] > 0 && usesSeq) w3 = clampi((int)D.seqVal[P[oscP(2, OSC_SHSEQ)] - 1], 0, 127);
-            if (P[oscP(3, OSC_SHSEQ)] > 0 && usesSeq) w4 = clampi((int)D.seqVal[P[oscP(3, OSC_SHSEQ)] - 1], 0, 127);
+            if (P[oscP(2, OSC_SHSEQ)] > 0 && seqMod) w3 = clampi((int)D.seqVal[P[oscP(2, OSC_SHSEQ)] - 1], 0, 127);
+            if (P[oscP(3, OSC_SHSEQ)] > 0 && seqMod) w4 = clampi((int)D.seqVal[P[oscP(3, OSC_SHSEQ)] - 1], 0, 127);
             const float *t3 = D.waves[clampi(w3, 0, 127)], *t4 = D.waves[clampi(w4, 0, 127)];
             const float fm3 = clampf(D.kn[oscP(2, OSC_FM)] + M[MD_FM43], 0.0f, 100.0f) * 0.03f;
             const float fm4 = clampf(D.kn[oscP(3, OSC_FM)] + M[MD_FM34], 0.0f, 100.0f) * 0.03f;

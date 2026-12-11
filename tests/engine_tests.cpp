@@ -396,6 +396,60 @@ int main()
         e.seqRun(false);
         CHECK(e.seqStep(0) == -1, "stopped, but a step still shown");
     }
+    /* ---- the sequencer's modulation reaches every voice played (poly, keys trigger), not only voice 1 */
+    {
+        auto level = [&](int notes) {
+            Engine e;
+            e.prepare(sr);
+            Program p;
+            programInit(p);
+            p.p[P_TRIGGER] = TR_KEY;
+            for (int o = 0; o < 4; o++)
+                p.p[oscP(o, OSC_LEVEL)] = 0;
+            p.p[P_NOISE] = 0;
+            p.p[P_SEQ1_DEST] = MD_NOISE;
+            for (int s = 0; s < 16; s++)
+                p.p[stepP(0, s)] = 100;
+            e.setProgram(p);
+            e.seqRun(true);
+            for (int k = 0; k < notes; k++)
+                e.noteOn(48 + k * 5, 0.8f);
+            auto r = play(e, 24000);
+            return rms(r.L, 4800, 24000);
+        };
+        float one = level(1), four = level(4);
+        CHECK(one > 0.005f, "sequencer to noise: silent (%.4f)", one);
+        CHECK(four > one * 1.6f, "sequencer to noise: four voices %.4f, one %.4f - it reaches only one voice", four, one);
+    }
+    /* ---- HOST SYNC: with the host stopped the running sequencer waits, and starts with the host's play */
+    {
+        Engine e;
+        e.prepare(sr);
+        Program p;
+        programInit(p);
+        p.p[P_TRIGGER] = TR_SEQ_KEY;
+        p.p[P_SEQ1_DEST] = MD_OALL_FREQ;
+        p.p[P_VCA_REL] = 10;
+        e.setProgram(p);
+        e.seqRun(true);
+        e.host(false, 0.0, 120.0, true);
+        auto r = play(e, 24000);
+        CHECK(e.seqStep(0) == -1, "host stopped, HOST SYNC on: the sequencer still steps (step %d)", e.seqStep(0));
+        CHECK(r.peak < 0.001f, "host stopped, HOST SYNC on: the sequencer still sounds (%.4f)", r.peak);
+        int changes = 0, last = -1;
+        double ppq = 0.0;
+        for (int b = 0; b < 48000 / 256; b++) {
+            e.host(true, ppq, 120.0, true);
+            float L[256], R[256];
+            e.render(nullptr, nullptr, L, R, 256);
+            ppq += 256.0 / sr * 2.0;
+            if (e.seqStep(0) != last) {
+                changes++;
+                last = e.seqStep(0);
+            }
+        }
+        CHECK(changes >= 7, "host playing, HOST SYNC on: only %d steps in a second", changes);
+    }
     /* ---- the hearing guard: random patches (feedback, grunge, distortion, hack, FM, resonance) with notes - all
        finite, none over -3 dBFS */
     {

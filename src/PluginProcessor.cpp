@@ -535,16 +535,17 @@ void HolyMolyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mid
     /* the host's tempo and position */
     bool sync = apvts.getRawParameterValue("host_sync")->load() > 0.5f;
     double bpm = 120.0, ppq = 0.0;
-    bool playing = false;
+    bool playing = false, transport = false;   /* transport: a host with play/stop (not the standalone) */
     if (auto *ph = getPlayHead())
         if (auto pos = ph->getPosition()) {
+            transport = wrapperType != wrapperType_Standalone;
             if (auto b = pos->getBpm())
                 bpm = *b;
             playing = pos->getIsPlaying();
             if (auto q = pos->getPpqPosition())
                 ppq = *q;
         }
-    engine.host(playing, ppq, bpm, sync);
+    engine.host(playing, ppq, bpm, sync && transport);
 
     uiMidi.removeNextBlockOfMessages(midi, n);
     keyboardState.processNextMidiBuffer(midi, 0, n, true);
