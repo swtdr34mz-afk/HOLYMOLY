@@ -45,6 +45,8 @@ public:
     void setWave(int n, const float *data);
     /* VCM: every voice its own small, fixed character (0..1) */
     void setVcm(float amount);
+    /* FINISH: the console at the end (EQ, an exciter that listens to what is played) */
+    void setFinish(bool on);
     void setTune(int coarse, int fineCents) { tuneSemis = (float)coarse + (float)fineCents * 0.01f; }
     void noteOn(int note, float vel);            /* vel 0..1 */
     void noteOff(int note);

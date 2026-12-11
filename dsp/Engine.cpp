@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz (HOLYMOLY) */
 #include "Engine.h"
 #include "swtd_vcm.h"
+#include "Finish.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -291,6 +292,8 @@ struct Engine::Impl {
     float waves[NWAVES][WAVE_N + 1];
     swtd_vcm_card_t vcm[MAXV];                        /* (VCM: each voice its card) */
     float vcmAmt = -1.0f;
+    Finish finish;                                    /* (FINISH: the console at the end) */
+    bool finishOn = true;
     /* how often each key is down (a DAW may start a note again before it ends the old one) */
     unsigned char keyCount[128] = {};
     uint32_t keyAgain[128] = {}, keyClock = 0;                  /* (its own copy: an owner's waves can take their places) */
@@ -339,6 +342,7 @@ Engine::~Engine() { delete d; }
 void Engine::prepare(double s)
 {
     sr = (float)s;
+    d->finish.prepare(s);
     d->srOS = sr * (float)OS;
     const int fbN = (int)(sr / 25.0f) + 8, dlN = (int)(sr * 1.02f) + 8;
     for (int i = 0; i < MAXV; i++) {
@@ -370,6 +374,13 @@ void Engine::setVoices(int n)
         for (int i = n; i < MAXV; i++)
             d->v[i].on = d->v[i].gate = false;
     nVoices = n;
+}
+
+void Engine::setFinish(bool on)
+{
+    if (on && !d->finishOn)
+        d->finish.clear();
+    d->finishOn = on;
 }
 
 void Engine::setVcm(float amount)
@@ -1355,9 +1366,21 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             /* a held voice with VCA LEVEL up (a drone) stays on */
         }
 
+        /* ---- FINISH (Finish.h): the console, listening to what is played */
+        for (int i = 0; i < m; i++) {
+            outL[i] *= 0.32f;   /* (four voices of a full patch reach about -6 dBFS) */
+            outR[i] *= 0.32f;
+        }
+        if (D.finishOn) {
+            int lowest = 128;
+            for (int k : D.held)
+                lowest = std::min(lowest, k);
+            D.finish.setContext((int)D.held.size(), lowest);
+            D.finish.process(outL, outR, m);
+        }
         /* ---- the output: the voices' sum, the guard (no NaN, no DC, a limit at -3 dBFS, the shrill highs tamed) */
         for (int i = 0; i < m; i++) {
-            float l = outL[i] * 0.32f, r = outR[i] * 0.32f;   /* (four voices of a full patch reach about -6 dBFS) */
+            float l = outL[i], r = outR[i];
             if (!std::isfinite(l) || !std::isfinite(r)) {
                 panic();
                 l = r = 0.0f;

@@ -69,6 +69,7 @@ public:
     juce::MidiKeyboardState keyboardState;
     juce::MidiMessageCollector uiMidi;          /* (the standalone's computer keys: the editor's MIDI) */
     std::atomic<float> uiScale{0.9f};
+    std::atomic<int> uiView{0};                  /* 0: the panel, 1: STUDIO (saved with the project) */
     std::atomic<bool> mpeOn{false};              /* MPE: each note its own bend, pressure and slide (saved with the project) */
     std::atomic<bool> uiScaleSet{false};         /* (a size chosen: else the window opens as large as the screen allows) */
 

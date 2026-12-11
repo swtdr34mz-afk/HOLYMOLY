@@ -74,7 +74,7 @@ juce_add_binary_data(HolyMolyData SOURCES
 
 target_sources(HolyMoly PRIVATE
     swtd-remote/SwtdRemote.cpp src/PluginProcessor.cpp
-    src/PluginEditor.cpp
+    src/PluginEditor.cpp src/StudioView.cpp
     src/ui/Look.cpp src/ui/Render.cpp
     dsp/Engine.cpp
     dsp/Params.cpp
@@ -98,11 +98,21 @@ target_link_libraries(HolyMoly PRIVATE
     juce::juce_recommended_warning_flags)
 
 
+# CLAP (Bitwig, Reaper, FL Studio, Studio One ...) from the free-audio JUCE extension: the same plugin, one more format
+include(FetchContent)
+FetchContent_Declare(clap_juce_extensions
+    GIT_REPOSITORY https://github.com/free-audio/clap-juce-extensions.git
+    GIT_TAG 1a1f724153f7fe9960804b045d8d708f3eb29ac3)   # (main, 9.12.2026: the tags are older than JUCE 8)
+FetchContent_MakeAvailable(clap_juce_extensions)
+clap_juce_extensions_plugin(TARGET HolyMoly
+    CLAP_ID "com.swtdr34mz.holymoly"
+    CLAP_FEATURES instrument synthesizer stereo)
+
 # a picture of the editor, without a window (tools/snapshot.cpp): -DHOLYMOLY_SNAPSHOT=ON
 option(HOLYMOLY_SNAPSHOT "build HolyMolyShot, the editor's picture" OFF)
 if(HOLYMOLY_SNAPSHOT)
     juce_add_console_app(HolyMolyShot PRODUCT_NAME "HolyMolyShot")
-    target_sources(HolyMolyShot PRIVATE tools/snapshot.cpp swtd-remote/SwtdRemote.cpp src/PluginProcessor.cpp src/PluginEditor.cpp src/ui/Look.cpp src/ui/Render.cpp
+    target_sources(HolyMolyShot PRIVATE tools/snapshot.cpp swtd-remote/SwtdRemote.cpp src/PluginProcessor.cpp src/PluginEditor.cpp src/StudioView.cpp src/ui/Look.cpp src/ui/Render.cpp
         dsp/Engine.cpp dsp/Params.cpp dsp/Presets.cpp dsp/SyxImport.cpp)
     target_include_directories(HolyMolyShot PRIVATE dsp src swtd-remote)
     target_compile_definitions(HolyMolyShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1

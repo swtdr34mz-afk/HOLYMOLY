@@ -58,24 +58,25 @@ std::vector<Program> build()
         {fixP(FX_PRESSURE, FIX_AMT), 20}, {fixP(FX_PRESSURE, FIX_DST), MD_LP},
         {tapP(0, TAP_TIME), 130}, {tapP(0, TAP_AMT), 26}, {tapP(1, TAP_TIME), 141}, {tapP(1, TAP_AMT), 16}, {P_DFB1, 42},
         {P_SLOP, 3}, {P_VOICE_VOL, 92}}));
-    /* SIGNATURE 3, the bass: mono and clean - a sawtooth left, a square an octave down right (a few cents apart, its
-       width breathing slowly), the digital sine an octave down under both as the floor; the 4-pole filter snaps open
-       with velocity and settles, a short fingered glide; no distortion - the Curtis' own bite. Mod wheel: a slow wah,
-       pressure: brighter */
-    v.push_back(make("SIG Deep Current", {
-        {P_KEYMODE, KG_MONO * NKEYPRIO + KP_LAST},
-        {oscP(0, OSC_SHAPE), 0}, {oscP(0, OSC_LEVEL), 55}, {oscP(0, OSC_GLIDE), 106},
-        {oscP(1, OSC_FREQ), 60}, {oscP(1, OSC_SHAPE), 53}, {oscP(1, OSC_FINE), 4}, {oscP(1, OSC_LEVEL), 44}, {oscP(1, OSC_GLIDE), 106},
-        {oscP(2, OSC_FREQ), 48}, {oscP(2, OSC_SHAPE), 0}, {oscP(2, OSC_LEVEL), 46}, {oscP(2, OSC_GLIDE), 106},
-        {oscP(3, OSC_LEVEL), 0},
-        {P_LP_FREQ, 80}, {P_LP_RES, 26}, {P_LP_ENV, 62}, {P_LP_VEL, 45}, {P_LP_KEY, 40},
-        {P_LP_ATT, 0}, {P_LP_DEC, 46}, {P_LP_SUS, 22}, {P_LP_REL, 24},
-        {P_VCA_ATT, 0}, {P_VCA_DEC, 60}, {P_VCA_SUS, 88}, {P_VCA_REL, 20}, {P_VCA_VEL, 25}, {P_PAN, PN_ST3},
-        {lfoP(0, LFO_FREQ), 22}, {lfoP(0, LFO_AMT), 12}, {lfoP(0, LFO_DEST), MD_O2_PW},
-        {lfoP(1, LFO_FREQ), 58}, {lfoP(1, LFO_DEST), MD_LP},
-        {fixP(FX_MODWHEEL, FIX_AMT), 30}, {fixP(FX_MODWHEEL, FIX_DST), MD_L2_AMT},
-        {fixP(FX_PRESSURE, FIX_AMT), 18}, {fixP(FX_PRESSURE, FIX_DST), MD_LP},
-        {P_SLOP, 2}, {P_VOICE_VOL, 96}}));
+    /* SIGNATURE 3, the bass: a unison stack (every voice on the one note, a few cents apart) of a sawtooth, with a
+       square an octave down as its sub and the digital sine an octave down under both; oscillator 4 an octave up FMs
+       that sine - but only in the first moments: ENV 3 brings the FM in on each note and takes it out again, so the
+       attack growls and the body sits clean, round and deep. No glide. The 4-pole filter snaps with velocity; the mod
+       wheel lets the growl stay, pressure opens the filter. No distortion */
+    v.push_back(make("SIG Gravity Well", {
+        {P_KEYMODE, KG_UNI1 * NKEYPRIO + KP_LAST},
+        {oscP(0, OSC_SHAPE), 0}, {oscP(0, OSC_LEVEL), 46}, {oscP(0, OSC_FINE), 3},
+        {oscP(1, OSC_FREQ), 48}, {oscP(1, OSC_SHAPE), 53}, {oscP(1, OSC_LEVEL), 36},
+        {oscP(2, OSC_FREQ), 48}, {oscP(2, OSC_SHAPE), 0}, {oscP(2, OSC_LEVEL), 54}, {oscP(2, OSC_FM), 6},
+        {oscP(3, OSC_FREQ), 72}, {oscP(3, OSC_SHAPE), 0}, {oscP(3, OSC_LEVEL), 0},
+        {P_LP_4POLE, 1}, {P_LP_FREQ, 82}, {P_LP_RES, 30}, {P_LP_ENV, 66}, {P_LP_VEL, 45}, {P_LP_KEY, 50},
+        {P_LP_ATT, 0}, {P_LP_DEC, 44}, {P_LP_SUS, 26}, {P_LP_REL, 26},
+        {P_VCA_ATT, 0}, {P_VCA_DEC, 60}, {P_VCA_SUS, 92}, {P_VCA_REL, 22}, {P_VCA_VEL, 22}, {P_PAN, PN_ST3},
+        {P_E3_DEST, MD_FM43}, {P_E3_AMT, 70}, {P_E3_VEL, 50}, {P_E3_ATT, 0}, {P_E3_DEC, 34}, {P_E3_SUS, 0}, {P_E3_REL, 20},
+        {lfoP(0, LFO_FREQ), 20}, {lfoP(0, LFO_AMT), 10}, {lfoP(0, LFO_DEST), MD_O1_PW},
+        {fixP(FX_MODWHEEL, FIX_AMT), 45}, {fixP(FX_MODWHEEL, FIX_DST), MD_FM43},
+        {fixP(FX_PRESSURE, FIX_AMT), 20}, {fixP(FX_PRESSURE, FIX_DST), MD_LP},
+        {P_SLOP, 3}, {P_VOICE_VOL, 34}}));
     return v;
 }
 const std::vector<Program> ALL = build();

@@ -128,6 +128,7 @@ jobs:
           $o = "HOLYMOLY-Windows"
           New-Item -ItemType Directory -Force $o | Out-Null
           Copy-Item -Recurse "$a/VST3/HOLYMOLY.vst3" $o/
+          Copy-Item -Recurse "$a/CLAP/HOLYMOLY.clap" $o/
           Copy-Item README.md $o/
           Compress-Archive -Path $o -DestinationPath HOLYMOLY-Windows.zip
 
@@ -155,8 +156,8 @@ jobs:
           a="build/HolyMoly_artefacts/Release"
           o=HOLYMOLY-macOS
           mkdir -p $o
-          cp -R "$a/VST3/HOLYMOLY.vst3" "$a/AU/HOLYMOLY.component" "$a/Standalone/HOLYMOLY.app" $o/
-          for b in $o/*.vst3 $o/*.component $o/*.app; do codesign --force --deep -s - "$b"; done
+          cp -R "$a/VST3/HOLYMOLY.vst3" "$a/CLAP/HOLYMOLY.clap" "$a/AU/HOLYMOLY.component" "$a/Standalone/HOLYMOLY.app" $o/
+          for b in $o/*.vst3 $o/*.clap $o/*.component $o/*.app; do codesign --force --deep -s - "$b"; done
           cp README.md $o/
           lipo -info "$o/HOLYMOLY.vst3/Contents/MacOS/HOLYMOLY"
           ditto -c -k --sequesterRsrc --keepParent $o $o.zip
@@ -186,7 +187,7 @@ jobs:
           a="build/HolyMoly_artefacts/Release"
           o=HOLYMOLY-Linux
           mkdir -p $o
-          cp -R "$a/VST3/HOLYMOLY.vst3" "$a/LV2/HOLYMOLY.lv2" "$a/Standalone/HOLYMOLY" $o/
+          cp -R "$a/VST3/HOLYMOLY.vst3" "$a/CLAP/HOLYMOLY.clap" "$a/LV2/HOLYMOLY.lv2" "$a/Standalone/HOLYMOLY" $o/
           cp README.md $o/
           tar czf $o.tar.gz $o
 

@@ -19,6 +19,8 @@
 #include "SectionZoom.h"
 #include "SwtdWelcome.h"
 
+class StudioView;
+
 class HolyMolyPanel : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
@@ -71,6 +73,7 @@ public:
     }
     /* the look: 5 (A, cobalt and amber) or 6 (B, indigo and red) */
     void setLookTheme(int t);
+    std::function<void()> onStudio;             /* STUDIO: the mouse's view */
 
 private:
     void timerCallback() override;
@@ -81,6 +84,7 @@ private:
     std::vector<std::unique_ptr<juce::Component>> parts;
     std::vector<Live *> live;
     juce::Image background;
+    swtd::ParamWatch watch;                   /* (controller and automation moves show in the display too) */
     float backgroundScale = 0.0f;
     juce::Component::SafePointer<juce::AlertWindow> dialog;
     std::unique_ptr<juce::FileChooser> chooser;
@@ -92,7 +96,10 @@ class HolyMolyEditor : public juce::AudioProcessorEditor
 {
 public:
     explicit HolyMolyEditor(HolyMolyProcessor &);
+    ~HolyMolyEditor() override;
     void resized() override;
+    void showView(int v);
+    void placeHelp();                    /* 0: the panel, 1: STUDIO */
     bool sized = false;                      /* (resizes during the constructor keep nothing) */
 
 private:
@@ -104,6 +111,7 @@ private:
     swtd::Tips tips { this, "holymoly", kTips };
     swtd::ValueEntry values { this, tips };     /* Cmd/Ctrl-click a control: type its value */
     swtd::HelpButton help { "holymoly" };
+    std::unique_ptr<StudioView> studio;
     std::unique_ptr<welcome::Card> welcomeCard;   /* the first start of a new player (SwtdWelcome.h) */
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HolyMolyEditor)
 };

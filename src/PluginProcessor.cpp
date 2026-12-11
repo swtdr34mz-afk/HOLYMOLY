@@ -31,8 +31,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout HolyMolyProcessor::createLay
                                                             juce::StringArray{"4 Voices", "8 Voices", "16 Voices"}, 1));
     /* START/STOP: the sequencer running (a host can automate it; not part of a program) */
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"seq_run", 1}, "Seq Start/Stop", false));
+    /* FINISH: the console at the end (on unless switched off) */
+    layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"finish", 1}, "Finish", true));
     /* VCM: every voice its own small, fixed character (0: all alike) */
-    layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"vcm", 1}, "VCM", juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 0.0f,
+    layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{"vcm", 1}, "VCM", juce::NormalisableRange<float>(0.0f, 100.0f, 1.0f), 40.0f,
                                                            juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return v < 0.5f ? juce::String("OFF") : juce::String((int)v) + " %"; })));
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"host_sync", 1}, "Host Sync", true));
     layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{"transpose", 1}, "Transpose", -2, 2, 0));
@@ -506,6 +508,7 @@ void HolyMolyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mid
     }
     transpose = (int)std::lround(apvts.getRawParameterValue("transpose")->load());
     engine.setVcm(apvts.getRawParameterValue("vcm")->load() / 100.0f);
+    engine.setFinish(apvts.getRawParameterValue("finish")->load() > 0.5f);
     engine.setTune((int)std::lround(apvts.getRawParameterValue("master_coarse")->load()),
                    (int)std::lround(apvts.getRawParameterValue("master_fine")->load()));
 
@@ -609,6 +612,7 @@ void HolyMolyProcessor::getStateInformation(juce::MemoryBlock &destData)
     state.setProperty("uiScale", (double)uiScale.load(), nullptr);
     state.setProperty("uiScaleSet", uiScaleSet.load(), nullptr);
     state.setProperty("mpe", mpeOn.load(), nullptr);
+    state.setProperty("uiView", uiView.load(), nullptr);
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     auto *pg = xml->createNewChildElement("HOLYMOLYPROGRAM");
     programToXml(currentProgram(), *pg);
@@ -631,6 +635,7 @@ void HolyMolyProcessor::setStateInformation(const void *data, int sizeInBytes)
     uiScale = (float)(double)state.getProperty("uiScale", 0.9);
     uiScaleSet = (bool)state.getProperty("uiScaleSet", false);
     mpeOn = (bool)state.getProperty("mpe", false);
+    uiView = (int)state.getProperty("uiView", 0);
     apvts.replaceState(state);
     if (hasProg) {
         /* the parameters came with the state; the name with the program */

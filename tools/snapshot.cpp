@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0
+#include <cstdlib>
  * Copyright (C) 2026 swtdr34mz (HOLYMOLY) */
 /* A picture of the editor (a PNG), without a window: for checking the panel's drawing. First it right-clicks (and
  * right-drags) every control: no parameter may change (a right click is the host's menu, never a value). Last it
@@ -41,6 +42,7 @@ int main(int argc, char **argv)
         std::printf("processed: peak %.3f, state %d bytes\n", peak, (int)st.getSize());
     }
     welcome::seen("HOLYMOLY");   /* (the picture: the panel, not the welcome card) */
+    if (auto *v = std::getenv("HOLYMOLY_VIEW")) proc.uiView = std::atoi(v);
     std::unique_ptr<juce::AudioProcessorEditor> ed(proc.createEditor());
     ed->setSize(HolyMolyPanel::W, HolyMolyPanel::H);
     for (auto *c : ed->getChildren())             /* (the live parts: their state, as the timer would) */

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (HOLYMOLY) */
 #include "PluginEditor.h"
+#include "StudioView.h"
 #include "SwtdPresets.h"
 #include "PanelDialog.h"
 #include "PatchFolderIO.h"
@@ -541,9 +542,19 @@ void Panel::globalsMenu(juce::Rectangle<int> screen)
 {
     juce::PopupMenu m;
     auto glob = [this](const char *id) { return proc.apvts.getParameter(id); };
+    m.addItem(1, "STUDIO view (everything on one screen)");
+    m.addSeparator();
     m.addSectionHeader("GLOBAL");
     m.addItem(5, "Clock follows the host (HOST SYNC)", true, glob("host_sync")->getValue() > 0.5f);
     m.addItem(6, "MPE (each note its own bend, pressure, slide)", true, proc.mpeOn.load());
+    m.addItem(7, "FINISH (the console at the end: EQ, exciter)", true, glob("finish")->getValue() > 0.5f);
+    {
+        juce::PopupMenu v;
+        float cur = glob("vcm")->convertFrom0to1(glob("vcm")->getValue());
+        for (int k = 0; k <= 5; k++)
+            v.addItem(30 + k, k ? juce::String(k * 20) + " %" : juce::String("Off"), true, std::abs(cur - (float)(k * 20)) < 0.5f);
+        m.addSubMenu("VCM (each voice its own character)", v);
+    }
     m.addSeparator();
     m.addItem(10, "Load Evolver programs or waves (.syx) ...");
     m.addItem(11, "Save this sound as an Evolver edit buffer (.syx) ...");
@@ -559,10 +570,19 @@ void Panel::globalsMenu(juce::Rectangle<int> screen)
         if (!self || r <= 0)
             return;
         auto &pr = self->proc;
-        if (r == 5) {
+        if (r == 1) {
+            if (self->onStudio)
+                self->onStudio();
+        } else if (r == 5) {
             auto *q = glob("host_sync");
             q->beginChangeGesture();
             q->setValueNotifyingHost(q->getValue() > 0.5f ? 0.0f : 1.0f);
+            q->endChangeGesture();
+            self->touchGlobal(q);
+        } else if (r == 7 || (r >= 30 && r <= 35)) {
+            auto *q = glob(r == 7 ? "finish" : "vcm");
+            q->beginChangeGesture();
+            q->setValueNotifyingHost(r == 7 ? (q->getValue() > 0.5f ? 0.0f : 1.0f) : q->convertTo0to1((float)((r - 30) * 20)));
             q->endChangeGesture();
             self->touchGlobal(q);
         } else if (r == 6)
@@ -1174,6 +1194,17 @@ void Panel::timerCallback()
 {
     for (auto *l : live)
         l->poll();
+    if (int i = watch.poll(proc); i >= 0 && isShowing()) {
+        auto *moved = proc.getParameters()[i];
+        int found = -1;
+        for (int p = 0; p < NPARAM && found < 0; p++)
+            if (proc.param(p) == moved)
+                found = p;
+        if (found >= 0)
+            touch(found);
+        else if (auto *rp = dynamic_cast<juce::RangedAudioParameter *>(moved))
+            touchGlobal(rp);
+    }
 }
 
 /* ============================================================================== the editor === */
@@ -1181,7 +1212,7 @@ HolyMolyEditor::HolyMolyEditor(HolyMolyProcessor &p) : AudioProcessorEditor(&p),
 {
     addAndMakeVisible(panel);
     panel.setBounds(0, 0, HolyMolyPanel::W, HolyMolyPanel::H);
-    zoom.setSections(panel.zoomSections());   /* (the section zoom: a click on a section's name) */
+    zoom.setSections(swtd::HelpSettings::zoom() ? panel.zoomSections() : std::vector<szoom::Section>());   /* (a click on a section's name; on / off in the ?) */
     const double W = HolyMolyPanel::W, H = HolyMolyPanel::H;
     auto area = juce::Rectangle<int>(0, 0, 1920, 1080);
     if (auto *d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
@@ -1200,16 +1231,25 @@ HolyMolyEditor::HolyMolyEditor(HolyMolyProcessor &p) : AudioProcessorEditor(&p),
     s = juce::jlimit(0.4, fit, s);
     sized = true;
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
+    studio = std::make_unique<StudioView>(proc, panel);
+    addChildComponent(*studio);
+    studio->onPanel = [this] { showView(0); };
+    panel.onStudio = [this] { showView(1); };
     help.withManual(kManual, juce::String::fromUTF8("HOLYMOLY"));
+    help.withZoom();
+    help.onChange = [this] { zoom.setSections(swtd::HelpSettings::zoom() ? panel.zoomSections() : std::vector<szoom::Section>()); };
     addAndMakeVisible(help);
-    help.place(0.952f, 0.938f, 0.011f);
+    placeHelp();
     swtd::fitToScreen(*this);
     tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
         juce::ignoreUnused(c, pt);
         swtd::Found f;
+        if (studio != nullptr && studio->isParentOf(&c))
+            return studio->tipAt(c, pt);
         if (auto *k = dynamic_cast<Knob *>(&c)) f = k->tip(); else if (auto *k = dynamic_cast<Btn *>(&c)) f = k->tip(); else if (auto *k = dynamic_cast<Leds *>(&c)) f = k->tip();
         return f;
     });
+    showView(proc.uiView.load());
     if (welcome::pending("HOLYMOLY")) {
         welcome::Card::Info wi;
         wi.plugin = "HOLYMOLY";
@@ -1227,11 +1267,36 @@ HolyMolyEditor::HolyMolyEditor(HolyMolyProcessor &p) : AudioProcessorEditor(&p),
     }
 }
 
+HolyMolyEditor::~HolyMolyEditor() = default;
+
+void HolyMolyEditor::placeHelp()
+{
+    /* (the panel: by the maker's tag; STUDIO: in the header, beside MENU) */
+    if (proc.uiView.load() == 1)
+        help.place(0.808f, 0.051f, 0.011f);
+    else
+        help.place(0.952f, 0.938f, 0.011f);
+}
+
+void HolyMolyEditor::showView(int v)
+{
+    proc.uiView = v;
+    bool st = v == 1;
+    studio->setVisible(st);
+    panel.setVisible(!st);
+    help.toFront(false);
+    resized();
+}
+
 void HolyMolyEditor::resized()
 {
+    if (studio != nullptr) {
+        studio->setBounds(0, 0, StudioView::W, StudioView::H);
+        studio->setTransform(juce::AffineTransform::scale((float)getWidth() / (float)StudioView::W));
+    }
     if (welcomeCard != nullptr)
         welcomeCard->setBounds(getLocalBounds());
-    help.place(0.952f, 0.938f, 0.011f);
+    placeHelp();
     float s = (float)getWidth() / (float)HolyMolyPanel::W;
     zoom.resized();
     if (!sized)
