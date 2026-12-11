@@ -268,6 +268,9 @@ struct Voice {
     float pitch[NOSC] = {60, 60, 60, 60}, target[NOSC] = {60, 60, 60, 60};
     bool legato = false;
     float ph[NOSC] = {}, out3 = 0, out4 = 0, lastO1 = 0, lastO2 = 0;
+    /* HOLYMOLY mode: the copies of oscillators 1 and 2 (their phases, their slow drift in cents and where it heads) */
+    float uph[2][8] = {}, udr[2][8] = {}, udrT[2][8] = {};
+    uint32_t urng = 0x9e3779b9u;
     Env e[3];
     float lfoPh[NLFO] = {}, lfoOut[NLFO] = {}, lfoRnd[NLFO] = {};
     Ladder lp[2];
@@ -835,7 +838,8 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
         const int m = std::min(CH, n - at);
         {
             static const int SMOOTH[] = {P_NOISE, P_EXTIN, P_LP_FREQ, P_LP_RES, P_LP_ENV, P_LP_KEY, P_LP_AUDIO, P_LP_SPLIT, P_VCA_LEVEL,
-                                         P_VCA_ENV, P_HP_FREQ, P_FB_FREQ, P_FB_LEVEL, P_DIST, P_DFB1, P_DFB2, P_VOICE_VOL};
+                                         P_VCA_ENV, P_HP_FREQ, P_FB_FREQ, P_FB_LEVEL, P_DIST, P_DFB1, P_DFB2, P_VOICE_VOL,
+                                         P_DM_DETUNE, P_DM_DRIFT, P_DM_SPREAD, P_DM_SHAPER, P_DM_DRIVE, P_DM_MIX};
             const float a = D.knSnap ? 1.0f : 1.0f - std::exp(-(float)m / (0.015f * sr));
             auto ease = [&](int p) { D.kn[p] += ((float)P[p] - D.kn[p]) * a; };
             for (int p : SMOOTH)
@@ -1055,6 +1059,10 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             for (int s = 0; s < NMODSLOT; s++)
                 if (P[modP(s, MOD_SRC)] != MS_OFF)
                     add(P[modP(s, MOD_DST)], src(P[modP(s, MOD_SRC)]) * (float)P[modP(s, MOD_AMT)]);
+            if (P[P_DEMON])   /* (HOLYMOLY mode: eight more slots) */
+                for (int s = 0; s < NDMOD; s++)
+                    if (P[dmodP(s, MOD_SRC)] != MS_OFF)
+                        add(P[dmodP(s, MOD_DST)], src(P[dmodP(s, MOD_SRC)]) * (float)P[dmodP(s, MOD_AMT)]);
             const float fixedSrc[NFIXED] = {D.mw, press, D.breath, velN, D.foot, D.inPeak, D.inEnv};
             for (int f = 0; f < NFIXED; f++)
                 if (P[fixP(f, FIX_AMT)] != 0)
@@ -1210,6 +1218,34 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             const float inc1 = hz[0] / srOS, inc2 = hz[1] / srOS, inc3 = hz[2] / sr, inc4 = hz[3] / sr;
             const bool sync = P[P_SYNC] != 0;
             float peak = 0.0f, gCut[2] = {0.1f, 0.1f};
+            /* ---- HOLYMOLY mode (off: nothing of it runs). The copies of oscillators 1 and 2 spread in cents, left
+                 and right mirrored (wide), each with its own slow drift; the shaper folds before the filter; the second
+                 distortion after the VCA, at the analog side's rate (the A/D's filter takes its edges) */
+            const bool demon = P[P_DEMON] != 0;
+            const int uni = demon ? std::clamp((int)P[P_DM_UNISON], 1, 8) : 1;
+            float uInc[2][8] = {}, uW = 1.0f;
+            float shaper = 0.0f, dDrive = 0.0f, dMix = 0.0f;
+            int dType = 0;
+            if (demon) {
+                const float det = D.kn[P_DM_DETUNE] * 0.01f, drift = D.kn[P_DM_DRIFT] * 0.01f, spread = D.kn[P_DM_SPREAD] * 0.01f;
+                for (int c = 0; c < 2; c++)
+                    for (int j = 1; j < uni; j++) {
+                        /* (the drift: a new aim now and then, approached slowly) */
+                        v.urng = v.urng * 1664525u + 1013904223u;
+                        if ((v.urng >> 24) < 3u)
+                            v.udrT[c][j] = ((float)(v.urng >> 8 & 0xffff) / 32768.0f - 1.0f) * 14.0f * drift;
+                        v.udr[c][j] += (v.udrT[c][j] - v.udr[c][j]) * 0.004f;
+                        float pos = (float)j / (float)(uni - 1) * 2.0f - 1.0f;   /* -1..1 across the copies */
+                        float side = c ? -1.0f : 1.0f;
+                        float cents = det * 38.0f * pos * (1.0f - 0.5f * spread + spread * side * (j & 1 ? 1.0f : 0.6f)) + v.udr[c][j];
+                        uInc[c][j] = (c ? inc2 : inc1) * std::exp2(cents / 1200.0f);
+                    }
+                uW = 1.0f / std::sqrt((float)uni) * 1.25f;
+                shaper = D.kn[P_DM_SHAPER] * 0.01f;
+                dDrive = D.kn[P_DM_DRIVE] * 0.01f;
+                dMix = D.kn[P_DM_MIX] * 0.01f;
+                dType = std::clamp((int)P[P_DM_DTYPE], 0, 2);
+            }
             const int fbN = (int)v.fbBuf[0].size(), dlN = (int)v.dly.size();
             const float ADC = 1.25f;                    /* the A/D's full scale (levels summing past ~125: CLIP) */
             const float distDrive = dist > 1.5f ? 1.0f + dist * dist * 0.0045f : 1.0f;   /* (80: nearly a square) */
@@ -1324,7 +1360,27 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                     v.ph[0] = p1;
                     v.lastO1 = o1;
                     v.lastO2 = o2;
+                    if (uni > 1) {   /* (HOLYMOLY mode: the copies, no sync on them) */
+                        float s1 = o1, s2 = o2;
+                        for (int j = 1; j < uni; j++) {
+                            float q1 = v.uph[0][j] + uInc[0][j];
+                            if (q1 >= 1.0f) q1 -= 1.0f;
+                            v.uph[0][j] = q1;
+                            s1 += shape(sh1, q1, uInc[0][j], pw1, true);
+                            float q2 = v.uph[1][j] + uInc[1][j];
+                            if (q2 >= 1.0f) q2 -= 1.0f;
+                            v.uph[1][j] = q2;
+                            s2 += shape(sh2, q2, uInc[1][j], pw2, true);
+                        }
+                        o1 = s1 * uW;
+                        o2 = s2 * uW;
+                    }
                     float xL = o1 * lev[0] + uL[k], xR = o2 * lev[1] + uR[k];
+                    if (shaper > 0.001f) {   /* (HOLYMOLY mode: the wavefolder) */
+                        const float g = 1.0f + shaper * 5.0f;
+                        xL += (std::sin(xL * g * 1.2f) * 0.85f - xL) * std::min(1.0f, shaper * 1.6f);
+                        xR += (std::sin(xR * g * 1.2f) * 0.85f - xR) * std::min(1.0f, shaper * 1.6f);
+                    }
                     peak = maxf(peak, maxf(std::fabs(xL), std::fabs(xR)));
                     /* the Curtis low pass, each side (the coefficient every fourth sample, every one with AUDIO MOD) */
                     const bool fresh = audioMod > 0.0f || ((i * OS + k) & 3) == 0;
@@ -1342,6 +1398,20 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                     /* the analog VCA */
                     os[0][k] = y[0] * amp;
                     os[1][k] = y[1] * amp;
+                    if (dDrive > 0.001f && dMix > 0.001f) {   /* (HOLYMOLY mode: the second distortion) */
+                        const float pre = 1.0f + dDrive * 18.0f, back = 1.0f / (1.0f + dDrive * 3.0f);
+                        for (int c = 0; c < 2; c++) {
+                            float x = os[c][k], d;
+                            float xx = x * pre;
+                            if (dType == 0)
+                                d = (ftanh(xx + 0.25f) - 0.2449f) * 1.1f;     /* tube: soft, a little lopsided (even) */
+                            else if (dType == 1)
+                                d = std::sin(xx * 1.3f) * 0.9f;               /* fold */
+                            else
+                                d = clampf(xx, -0.85f, 0.85f);                /* hard clip */
+                            os[c][k] = x + (d * back * 1.4f - x) * dMix;
+                        }
+                    }
                 }
                 /* -- the A/D: back to the DSP's rate; past its full scale it clips (the CLIP light) */
                 float aL = v.down[0].down(os[0][0], os[0][1]), aR = v.down[1].down(os[1][0], os[1][1]);

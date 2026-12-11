@@ -15,7 +15,8 @@ public:
     ~StudioView() override;
     void paint(juce::Graphics &) override;
     void resized() override;
-    std::function<void()> onPanel;               /* PANEL: back to the hardware's face */
+    std::function<void()> onPanel;
+    std::function<void()> onDemon;               /* HOLYMOLY mode's page */               /* PANEL: back to the hardware's face */
     swtd::Found tipAt(juce::Component &, juce::Point<int>);
 
     HolyMolyProcessor &proc;
@@ -36,3 +37,7 @@ private:
     juce::Image backdrop;
     float backdropScale = 0.0f;
 };
+
+/* HOLYMOLY mode's page (a sheet over the panel or STUDIO) */
+std::unique_ptr<juce::Component> makeDemonView(HolyMolyProcessor &, std::function<void()> close);
+swtd::Found demonTip(juce::Component &view, juce::Component &c);

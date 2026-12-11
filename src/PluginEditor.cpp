@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (HOLYMOLY) */
 #include "PluginEditor.h"
+#include <cstdlib>
 #include "StudioView.h"
 #include "SwtdPresets.h"
 #include "PanelDialog.h"
@@ -201,7 +202,18 @@ public:
     std::function<juce::RangedAudioParameter *()> param;   /* its parameter (a right click: the host's menu) */
     std::function<void(juce::Rectangle<int>)> onRight;
     void setPress(std::function<void()> f) { onPress = std::move(f); }
-    void paint(juce::Graphics &g) override { drawButtonLight(g, capOf(getLocalBounds().toFloat()), lit, down, isMouseOver()); }
+    void paint(juce::Graphics &g) override
+    {
+        if (red) {   /* (HOLYMOLY mode's key: its own light, red) */
+            const auto a = col::accent, b = col::accentDeep, c = col::accentOff;
+            col::accent = juce::Colour(0xffff3020), col::accentDeep = juce::Colour(0xffa0120a), col::accentOff = juce::Colour(0xff2a0a08);
+            drawButtonLight(g, capOf(getLocalBounds().toFloat()), lit, down, isMouseOver());
+            col::accent = a, col::accentDeep = b, col::accentOff = c;
+            return;
+        }
+        drawButtonLight(g, capOf(getLocalBounds().toFloat()), lit, down, isMouseOver());
+    }
+    bool red = false;
     static juce::Rectangle<float> capOf(juce::Rectangle<float> r) { return r.reduced(BM + 1.0f); }
     bool hitTest(int x, int y) override { return capOf(getLocalBounds().toFloat()).expanded(4.0f).contains((float)x, (float)y); }
     bool isLit() const { return lit; }
@@ -924,14 +936,21 @@ void Panel::build()
         leds({1500, 627, 12, 50}, 3, [vc](int i) { return (int)std::lround(vc->getValue() * 2.0f) == i ? 1.0f : 0.0f; },
              [this, vc](int i) { vc->beginChangeGesture(); vc->setValueNotifyingHost((float)i / 2.0f); vc->endChangeGesture(); touchGlobal(vc); });
         auto *hs = glob("host_sync");
-        button(1584, 652, [this, hs] { hs->beginChangeGesture(); hs->setValueNotifyingHost(hs->getValue() > 0.5f ? 0.0f : 1.0f); hs->endChangeGesture(); touchGlobal(hs); },
+        button(1566, 652, [this, hs] { hs->beginChangeGesture(); hs->setValueNotifyingHost(hs->getValue() > 0.5f ? 0.0f : 1.0f); hs->endChangeGesture(); touchGlobal(hs); },
                [hs] { return hs->getValue() > 0.5f; }, "HOST SYNC")->param = [hs] { return hs; };
         /* PHONE: the phone remote's QR code (lit while the remote is on); the ? beside it */
+        /* HOLYMOLY mode: on / off (red when on), and its page */
+        {
+            auto *dm = button(1642, 652, toggle(P_DEMON), [this] { return proc.value(P_DEMON) != 0; }, "HOLYMOLY MODE");
+            dm->red = true;
+            dm->param = [this] { return proc.param(P_DEMON); };
+            button(1706, 652, [this] { if (onDemon) onDemon(); }, [] { return false; }, "HOLYMOLY MODE EDIT");
+        }
         button(1650, 748, [this] { if (onStudio) onStudio(); }, [] { return false; }, "STUDIO");
         auto *ph = button(1722, 748, {}, [this] { return proc.remote.isEnabled(); }, "PHONE");
         ph->setPress([this, ph] { proc.remote.showPanel(*this, ph->getBounds()); });
         auto *k = add<Knob>([glob] { return glob("volume"); }, [this](juce::RangedAudioParameter *q) { touchGlobal(q); });
-        place(k, 1744, 648, 84, 84);
+        place(k, 1772, 648, 84, 84);
         k->label = "MASTER VOLUME";
     }
 }
@@ -1164,10 +1183,12 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
         for (int i = 0; i < 3; i++)
             small({1514.0f, 627.0f + 16.7f * (float)i, 30.0f, 16.0f}, vn[i], Justification::centredLeft, 8.5f);
     }
-    under(1584, 652, "HOST SYNC", 21.0f);
+    under(1566, 652, "HOST SYNC", 21.0f);
     under(1722, 748, "PHONE", 21.0f);
     under(1650, 748, "STUDIO", 21.0f);
-    under(1744, 648, "MASTER VOLUME", 46.0f);
+    under(1642, 652, "HOLYMOLY", 21.0f);
+    under(1706, 652, "EDIT", 21.0f);
+    under(1772, 648, "MASTER VOLUME", 46.0f);
     /* signed long ago with a silver marker, bottom right where the maker's tag was: nearly gone */
     drawAutograph(g, {1476.0f, 696.0f, 104.0f, 88.0f}, -0.06f, sc);
 
@@ -1179,8 +1200,8 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
     for (auto *c : getChildren())
         if (c->isVisible())
             keepOut.push_back(c->getBounds().toFloat());
-    rvart::wear(g, face, 1.0f / sc, {{820, A2}, {742, A2}, {744, A1}, {1744, 648}, {218, A2}, {1040, A3}}, keepOut);
-    rvart::lampReflection(g, face, 1.0f / sc);
+    rvart::wear(g, face, 1.0f / sc, {{820, A2}, {742, A2}, {744, A1}, {1772, 648}, {218, A2}, {1040, A3}}, keepOut);
+    /* (the lamp now mirrors in the coat itself: drawPanelFace) */
     /* the knobs and the keys, rendered with their shadows on the panel (each a little different) */
     int seed = 1;
     for (auto *c : getChildren()) {
@@ -1263,6 +1284,10 @@ HolyMolyEditor::HolyMolyEditor(HolyMolyProcessor &p) : AudioProcessorEditor(&p),
     addChildComponent(*studio);
     studio->onPanel = [this] { showView(0); };
     panel.onStudio = [this] { showView(1); };
+    demon = makeDemonView(proc, [this] { showDemon(false); });
+    addChildComponent(*demon);
+    panel.onDemon = [this] { showDemon(true); };
+    studio->onDemon = [this] { showDemon(true); };
     help.withManual(kManual, juce::String::fromUTF8("HOLYMOLY"));
     help.withZoom();
     help.onChange = [this] { zoom.setSections(swtd::HelpSettings::zoom() ? panel.zoomSections() : std::vector<szoom::Section>()); };
@@ -1280,10 +1305,14 @@ HolyMolyEditor::HolyMolyEditor(HolyMolyProcessor &p) : AudioProcessorEditor(&p),
         };
         if (studio != nullptr && studio->isParentOf(&c))
             return named(studio->tipAt(c, pt));
+        if (demon != nullptr && demon->isParentOf(&c))
+            return named(demonTip(*demon, c));
         if (auto *k = dynamic_cast<Knob *>(&c)) f = k->tip(); else if (auto *k = dynamic_cast<Btn *>(&c)) f = k->tip(); else if (auto *k = dynamic_cast<Leds *>(&c)) f = k->tip();
         return named(f);
     });
     showView(proc.uiView.load());
+    if (std::getenv("HOLYMOLY_DEMON") != nullptr)   /* (the picture tool: the page open) */
+        showDemon(true);
     if (welcome::pending("HOLYMOLY")) {
         welcome::Card::Info wi;
         wi.plugin = "HOLYMOLY";
@@ -1322,6 +1351,16 @@ void HolyMolyEditor::placeHelp()
         help.place(0.952f, 0.938f, 0.011f);
 }
 
+void HolyMolyEditor::showDemon(bool on)
+{
+    demon->setVisible(on);
+    if (on) {
+        demon->toFront(true);
+        demon->grabKeyboardFocus();
+    }
+    help.toFront(false);
+}
+
 void HolyMolyEditor::showView(int v)
 {
     proc.uiView = v;
@@ -1334,6 +1373,11 @@ void HolyMolyEditor::showView(int v)
 
 void HolyMolyEditor::resized()
 {
+    if (demon != nullptr) {
+        const float sc = (float)getWidth() / (float)StudioView::W;
+        demon->setTransform(juce::AffineTransform::scale(sc));
+        demon->setTopLeftPosition((StudioView::W - demon->getWidth()) / 2, 150);
+    }
     if (studio != nullptr) {
         studio->setBounds(0, 0, StudioView::W, StudioView::H);
         studio->setTransform(juce::AffineTransform::scale((float)getWidth() / (float)StudioView::W));

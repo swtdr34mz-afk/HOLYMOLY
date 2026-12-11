@@ -88,7 +88,20 @@ enum Param {
     /* SEQUENCER: BPM, clock divide, the four destinations, the 4 x 16 steps */
     P_BPM, P_CLKDIV, P_SEQ1_DEST, P_SEQ_DEST_END = P_SEQ1_DEST + NSEQ,
     P_STEP1 = P_SEQ_DEST_END, P_STEP_END = P_STEP1 + NSEQ * NSTEP,
-    NPARAM = P_STEP_END
+    /* EXTREM DEMON (HOLYMOLY's own, not the Evolver's: off, the Evolver as it is). Appended at the end, so saved
+       projects and the .syx stay as they were */
+    P_DEMON = P_STEP_END,
+    P_DM_UNISON,      /* 1..8 copies of oscillators 1 and 2 in every voice */
+    P_DM_DETUNE,      /* 0..100: how far apart the copies */
+    P_DM_DRIFT,       /* 0..100: each copy wandering slowly */
+    P_DM_SPREAD,      /* 0..100: the copies across left and right */
+    P_DM_SHAPER,      /* 0..100: a wavefolder before the filter */
+    P_DM_DTYPE,       /* the second distortion, after the filter: tube, fold, hard clip */
+    P_DM_DRIVE,       /* 0..100 */
+    P_DM_MIX,         /* 0..100 */
+    P_DMOD1,          /* eight more mod slots (src, amount, dst) */
+    P_DMOD_END = P_DMOD1 + 8 * MOD_N,
+    NPARAM = P_DMOD_END
 };
 inline int oscP(int o, int f) { return P_OSC1 + o * OSC_N + f; }
 inline int lfoP(int l, int f) { return P_LFO1 + l * LFO_N + f; }
@@ -96,6 +109,8 @@ inline int modP(int m, int f) { return P_MOD1 + m * MOD_N + f; }
 inline int fixP(int m, int f) { return P_FIX1 + m * FIX_N + f; }
 inline int tapP(int t, int f) { return P_TAP1 + t * TAP_N + f; }
 inline int stepP(int s, int st) { return P_STEP1 + s * NSTEP + st; }
+inline int dmodP(int m, int f) { return P_DMOD1 + m * MOD_N + f; }
+constexpr int NDMOD = 8;
 
 enum Kind : uint8_t {
     K_NUM,      /* a number as it is */

@@ -1,3 +1,4 @@
+#include <thread>
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (HOLYMOLY) */
 #include "Look.h"
@@ -16,6 +17,7 @@ struct Store
     juce::Image autograph;   /* (the maker's own hand, from a photo: its ink as alpha) */
     juce::Image tag;
     std::map<int, juce::Image> coat;     /* the powder coat's tile, per pixel density */
+    std::map<juce::int64, juce::Image> glint;   /* the lamp mirrored in that coat, per density and sheet size */
 };
 static Store *store = nullptr;
 static Store &get()
@@ -649,12 +651,11 @@ void drawSection(juce::Graphics &g, juce::Rectangle<float> r, const juce::String
  * each about a panel unit across and lit from the upper left (a bright crown, a dark foot), the pigment's own grain
  * between them: at arm's length a soft matte black metal, close up a fine pebbling. Made at the pixel density it is
  * shown at (an 8K screen gets its own), kept per density, tiling seamlessly. */
-static juce::Image makeCoat(float sc)
+static std::vector<float> coatHeight(float sc, juce::Random &rnd)
 {
     using namespace juce;
     const int T = 512;
     std::vector<float> h((size_t)(T * T), 0.0f);
-    Random rnd(7719);
     const float spacing = jmax(1.6f, 1.05f * sc);
     const int n = (int)((float)T / spacing);
     const float cell = (float)T / (float)n;
@@ -671,6 +672,15 @@ static juce::Image makeCoat(float sc)
                         h[(size_t)(((y % T + T) % T) * T + ((x % T + T) % T))] += amp * std::exp(-e);
                 }
         }
+    return h;
+}
+
+static juce::Image makeCoat(float sc)
+{
+    using namespace juce;
+    const int T = 512;
+    Random rnd(7719);
+    auto h = coatHeight(sc, rnd);
     Image im(Image::ARGB, T, T, true);
     Image::BitmapData bd(im, Image::BitmapData::writeOnly);
     const float LX = -0.55f, LY = -0.68f, LZ = 0.48f, ln = std::sqrt(LX * LX + LY * LY + LZ * LZ);
@@ -686,6 +696,69 @@ static juce::Image makeCoat(float sc)
             Colour c = v > 0.0f ? Colour(0xffe8e6e0).withAlpha(soft * jmin(0.04f, v * 0.11f)) : Colours::black.withAlpha(soft * jmin(0.28f, -v * 0.5f));
             bd.setPixelColour(x, y, c);
         }
+    return im;
+}
+
+/* the studio lamp mirrored in the powder coat, worked out per pixel of the sheet at the coat tile's own density (so
+ * every bump of the coat is the bump that catches it): the lamp a soft box up to the left, a little above the panel;
+ * the eye in front of it at a desk's distance. Each point mirrors the way between the two (its half vector); the
+ * coat's satin top blurs the box into a broad soft patch (a wide lobe), and inside it the crowns of the coat's bumps
+ * turned to that way catch more of it than the hollows - the structure shows in the light, as on a real coat.
+ * Dielectric: the reflection is the lamp's own white, not the coat's colour. Premultiplied white, over the coat */
+static juce::Image makeGlint(float tileSc, int W, int H)
+{
+    using namespace juce;
+    const int T = 512;
+    Random rnd(7719);
+    auto h = coatHeight(tileSc, rnd);
+    std::vector<float> nxs((size_t)(T * T)), nys((size_t)(T * T));
+    const float k = 0.9f;
+    for (int y = 0; y < T; y++)
+        for (int x = 0; x < T; x++) {
+            nxs[(size_t)(y * T + x)] = -(h[(size_t)(y * T + (x + 1) % T)] - h[(size_t)(y * T + (x + T - 1) % T)]) * k;
+            nys[(size_t)(y * T + x)] = -(h[(size_t)(((y + 1) % T) * T + x)] - h[(size_t)(((y + T - 1) % T) * T + x)]) * k;
+        }
+    Image im(Image::ARGB, W, H, true);
+    Image::BitmapData bd(im, Image::BitmapData::writeOnly);
+    const float Wf = (float)W, Hf = (float)H;
+    /* (the lamp: up left, a little in front, about half the sheet's width above it; the eye: in front, above the
+     *  middle, a panel's width and a half away - all in the sheet's own pixels) */
+    const float D = 1.5f * Wf, Ex = 0.5f * Wf, Ey = 0.5f * Hf + D * 0.36f, Ez = D;
+    /* (the lamp placed where the flat sheet mirrors it at the left side, by the logo: P mirrored about the sheet along
+     *  the eye's line, a third of the way to the eye's height) */
+    const float Px = 0.11f * Wf, Py = 0.36f * Hf, t = 0.36f;
+    const float Lx = Px - t * (Ex - Px), Ly = Py - t * (Ey - Py), Lz = t * Ez;
+    auto nrm3 = [](float &x, float &y, float &z) { float l = std::sqrt(x * x + y * y + z * z); x /= l; y /= l; z /= l; };
+    const int nThreads = jlimit(1, 8, (int)std::thread::hardware_concurrency());
+    std::vector<std::thread> th;
+    for (int t = 0; t < nThreads; t++)
+        th.emplace_back([&, t] {
+            for (int y = t; y < H; y += nThreads) {
+                for (int x = 0; x < W; x++) {
+                    float lx = Lx - x, ly = Ly - y, lz = Lz, vx = Ex - x, vy = Ey - y, vz = Ez;
+                    nrm3(lx, ly, lz); nrm3(vx, vy, vz);
+                    float hx = lx + vx, hy = ly + vy, hz = lz + vz;
+                    nrm3(hx, hy, hz);
+                    /* the satin top: a broad lobe round the flat sheet's mirror way */
+                    float macro = std::pow(jmax(0.0f, hz), 60.0f);
+                    if (macro < 0.004f) continue;
+                    /* the bumps: their own normals tilt the lobe; crowns towards the half vector brighter */
+                    size_t ti = (size_t)((y % T) * T + (x % T));
+                    float nx = nxs[ti], ny = nys[ti], nz = 1.0f;
+                    nrm3(nx, ny, nz);
+                    float nh = jmax(0.0f, nx * hx + ny * hy + nz * hz);
+                    float micro = std::pow(nh, 70.0f) / jmax(0.02f, std::pow(hz, 70.0f));   /* (relative to the flat: >1 on a crown) */
+                    float fres = 0.04f + 0.96f * std::pow(1.0f - jmax(0.0f, vz), 5.0f);
+                    float a = macro * (0.12f + 0.07f * jlimit(0.0f, 2.5f, micro)) * (0.8f + 4.0f * fres);
+                    a = jlimit(0.0f, 0.30f, a);
+                    if (a < 0.003f) continue;
+                    uint8 A = (uint8)(a * 255.0f);
+                    auto *p = bd.getPixelPointer(x, y);
+                    p[0] = (uint8)(A * 0.98f); p[1] = A; p[2] = A; p[3] = A;   /* (B, G, R, A: the lamp a hair warm) */
+                }
+            }
+        });
+    for (auto &t : th) t.join();
     return im;
 }
 
@@ -719,6 +792,16 @@ void drawPanelFace(juce::Graphics &g, juce::Rectangle<float> r, float sc)
             float k = 4.0f / (float)key;
             g.setFillType(FillType(it->second, AffineTransform::scale(k).translated(r.getX(), r.getY())));
             g.fillRect(r);
+            /* the lamp in it, at the tile's density, aligned with it pixel for pixel */
+            const int W = (int)std::ceil(r.getWidth() / k), H = (int)std::ceil(r.getHeight() / k);
+            const juce::int64 gk = ((juce::int64)key << 40) | ((juce::int64)W << 20) | (juce::int64)H;
+            auto &gc = get().glint;
+            auto gi = gc.find(gk);
+            if (gi == gc.end()) {
+                gc.clear();
+                gi = gc.emplace(gk, makeGlint((float)key / 4.0f, W, H)).first;
+            }
+            g.drawImageTransformed(gi->second, AffineTransform::scale(k).translated(r.getX(), r.getY()));
         }
         g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.05f), r.getX(), r.getY(), Colours::black.withAlpha(0.20f), r.getRight(),
                                          r.getBottom(), false));
