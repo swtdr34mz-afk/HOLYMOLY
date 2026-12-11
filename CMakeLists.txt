@@ -69,6 +69,7 @@ juce_add_binary_data(HolyMolyData SOURCES
     fonts/FiraSans-Bold.ttf
     fonts/FiraSans-ExtraBold.ttf
     fonts/AnonymousPro-Bold.ttf
+    fonts/HerrVonMuellerhoff-Regular.ttf
     res/swtdr34mz-tag.png
     )
 

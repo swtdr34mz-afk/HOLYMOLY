@@ -155,6 +155,11 @@ namespace swtd::remote
         {
             if (! running.exchange (false)) return;
             signalThreadShouldExit();
+            {   // a host closing (FL Studio): wake the waiting accept with a connection of our own, so the thread
+                // ends at once instead of the host waiting for a timeout
+                juce::StreamingSocket wake;
+                if (boundPort.load() > 0) wake.connect ("127.0.0.1", boundPort.load(), 100);
+            }
             listener.close();
             stopThread (3000);
             pool.removeAllJobs (true, 3000);

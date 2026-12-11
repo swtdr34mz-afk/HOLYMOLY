@@ -50,8 +50,21 @@ public:
 
     void paint(juce::Graphics &g) override
     {
-        rvart::knobPointer(g, capOf(getLocalBounds().toFloat()), juce::jlimit(0.0f, 1.0f, shownPos), 2.4f / juce::MathConstants<float>::pi,
-                           rvart::BLACK, 1 + getX() * 7 + getY() * 131);
+        /* the knob turns as a whole: its own wear (the thumb's shine, smudges, grime in the knurling, dust, a scuff) turns
+           with its line - the lamp's light on it stays where the lamp is (in the panel's picture under it). The wear is
+           drawn once into a picture at the screen's resolution and only turned after that */
+        auto cap = capOf(getLocalBounds().toFloat());
+        const float pos = juce::jlimit(0.0f, 1.0f, shownPos), ang = -2.4f + pos * 4.8f;
+        const float ps = juce::jlimit(1.0f, 4.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+        if (!wearImg.isValid() || std::abs(ps - wearScale) > 0.05f) {
+            wearScale = ps;
+            wearImg = juce::Image(juce::Image::ARGB, juce::jmax(1, (int)std::ceil(cap.getWidth() * ps)), juce::jmax(1, (int)std::ceil(cap.getHeight() * ps)), true);
+            juce::Graphics wg(wearImg);
+            wg.addTransform(juce::AffineTransform::scale(ps));
+            drawKnobWear(wg, cap.withPosition(0.0f, 0.0f), 1 + getX() * 13 + getY() * 7);
+        }
+        g.drawImageTransformed(wearImg, juce::AffineTransform::scale(1.0f / ps).translated(cap.getX(), cap.getY()).rotated(ang, cap.getCentreX(), cap.getCentreY()));
+        rvart::knobPointer(g, cap, pos, 2.4f / juce::MathConstants<float>::pi, rvart::BLACK, 1 + getX() * 7 + getY() * 131);
     }
     bool isBipolar() const { return bipolar; }
     static juce::Rectangle<float> capOf(juce::Rectangle<float> r)
@@ -169,6 +182,8 @@ private:
     std::function<void(juce::RangedAudioParameter *)> onTouch;
     bool bipolar = false, rightClick = false;
     float shownPos = -1.0f, startY = 0.0f, acc = 0.0f;
+    juce::Image wearImg;                        /* (its wear, drawn once; turned with it) */
+    float wearScale = 0.0f;
     int startV = 0;
 public:
     swtd::Found tip() { swtd::Found f; f.param = target ? target() : nullptr; f.label = label; return f; }
@@ -1155,6 +1170,8 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
     under(1650, 748, "STUDIO", 21.0f);
     under(1744, 648, "MASTER VOLUME", 46.0f);
     drawTag(g, Rectangle<float>(1424.0f, 718.0f, 150.0f, 40.0f));
+    /* signed long ago with a silver marker, beside the voices' lights: nearly gone */
+    drawAutograph(g, {1446.0f, 584.0f}, 66.0f, -0.06f, sc);
 
     for (float x : {WOOD + 12.0f, (float)W - WOOD - 12.0f})
         for (float y : {9.0f, (float)H - 9.0f})
@@ -1175,7 +1192,7 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
         if (auto *kn = dynamic_cast<Knob *>(c)) {
             drawKnobScale(g, bb, kn->isBipolar());
             rvart::knobBody(g, Knob::capOf(bb), seed, rvart::BLACK);
-            drawKnobWear(g, Knob::capOf(bb), seed++ * 13 + (int)bb.getX());
+            seed++;   /* (its wear turns with it: the knob draws it) */
         } else if (dynamic_cast<Btn *>(c) != nullptr) {
             /* (keys a hair off true: none sits exactly like the next) */
             juce::Random jr(seed * 31 + 7);
@@ -1286,7 +1303,17 @@ HolyMolyEditor::HolyMolyEditor(HolyMolyProcessor &p) : AudioProcessorEditor(&p),
     }
 }
 
-HolyMolyEditor::~HolyMolyEditor() = default;
+HolyMolyEditor::~HolyMolyEditor()
+{
+    /* the size as it was left: kept with the project and as the next new window's (also when the host closes the
+       window without a last resize) */
+    if (sized && getWidth() > 0) {
+        double s = (double)getWidth() / (double)HolyMolyPanel::W;
+        proc.uiScale = (float)s;
+        proc.uiScaleSet = true;
+        winsize::remember("HOLYMOLY", s);
+    }
+}
 
 void HolyMolyEditor::placeHelp()
 {

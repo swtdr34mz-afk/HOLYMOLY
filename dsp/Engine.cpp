@@ -295,6 +295,12 @@ struct Engine::Impl {
     float vcmAmt = -1.0f;
     Finish finish;                                    /* (FINISH: the console at the end) */
     bool finishOn = true;
+    /* the knobs eased (about 15 ms): a controller, the phone or a host's automation moves them in steps, and a filter,
+       a level or a distortion jumping at once crackles. A program change sets them at once */
+    float kn[NPARAM] = {};
+    bool knSnap = true;
+    float quiet = 0.0f;                               /* (asleep: how long nothing has been on) */
+    bool asleep = false;
     /* how often each key is down (a DAW may start a note again before it ends the old one) */
     unsigned char keyCount[128] = {};
     uint32_t keyAgain[128] = {}, keyClock = 0;                  /* (its own copy: an owner's waves can take their places) */
@@ -359,6 +365,7 @@ void Engine::prepare(double s)
 void Engine::setProgram(const Program &p)
 {
     prog = p;
+    d->knSnap = true;
     for (int i = 0; i < MAXV; i++)
         for (int k = 0; k < 2; k++)
             d->v[i].cutSm[k] = -1000.0f;
@@ -789,19 +796,64 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
     const int inMode = P[P_INMODE];
 
     /* ---- the voices' fixed values for this block (the knobs) */
-    const float keyAmt = (float)P[P_LP_KEY] / 72.0f;
+    float keyAmt = 0.0f;
     const bool four = P[P_LP_4POLE] != 0;
     const float noiseLv = (float)P[P_NOISE] * 0.01f, extLv = (float)P[P_EXTIN] * 0.01f;
     const bool expo = P[P_ENVSHAPE] == 0;
     const int hackBits = P[P_HACK], inHackBits = P[P_INHACK];
-    const float voiceVol = (float)P[P_VOICE_VOL] * 0.01f;
+    float voiceVol = 0.0f;
     const float pwRange = (float)P[P_PWRANGE];
     const float slopAmt = (float)P[P_SLOP] * 2.5f;  /* cents */
     const int xp = P[P_XPOSE];
 
     D.keyClock += (uint32_t)n;
+
+    /* ---- asleep: no voice on, no sequence running, nothing at the input - the block stays silent and nothing is
+       computed (the tails of the effects and the console out first: half a second of quiet) */
+    {
+        bool anyOn = false;
+        for (int i = 0; i < MAXV && !anyOn; i++)
+            anyOn = D.v[i].on;
+        bool inQuiet = true;
+        for (int i = 0; i < n && inQuiet; i++)
+            inQuiet = (inL == nullptr || std::fabs(inL[i]) < 1e-5f) && (inR == nullptr || std::fabs(inR[i]) < 1e-5f);
+        if (!anyOn && !seqOn && inQuiet) {
+            if (D.quiet >= sr * 0.5f) {
+                if (!D.asleep) {
+                    D.finish.clear();
+                    D.asleep = true;
+                }
+                return;
+            }
+            D.quiet += (float)n;
+        } else {
+            D.quiet = 0.0f;
+            D.asleep = false;
+        }
+    }
     for (int at = 0; at < n; at += CH) {
         const int m = std::min(CH, n - at);
+        {
+            static const int SMOOTH[] = {P_NOISE, P_EXTIN, P_LP_FREQ, P_LP_RES, P_LP_ENV, P_LP_KEY, P_LP_AUDIO, P_LP_SPLIT, P_VCA_LEVEL,
+                                         P_VCA_ENV, P_HP_FREQ, P_FB_FREQ, P_FB_LEVEL, P_DIST, P_DFB1, P_DFB2, P_VOICE_VOL};
+            const float a = D.knSnap ? 1.0f : 1.0f - std::exp(-(float)m / (0.015f * sr));
+            auto ease = [&](int p) { D.kn[p] += ((float)P[p] - D.kn[p]) * a; };
+            for (int p : SMOOTH)
+                ease(p);
+            for (int o = 0; o < NOSC; o++)
+                for (int f : {OSC_FINE, OSC_LEVEL, OSC_FM, OSC_RING})
+                    ease(oscP(o, f));
+            for (int t = 0; t < NTAP; t++) {
+                ease(tapP(t, TAP_AMT));
+                if (P[tapP(t, TAP_TIME)] <= 150 && D.kn[tapP(t, TAP_TIME)] <= 150.5f)
+                    ease(tapP(t, TAP_TIME));
+                else
+                    D.kn[tapP(t, TAP_TIME)] = (float)P[tapP(t, TAP_TIME)];
+            }
+            D.knSnap = false;
+            keyAmt = D.kn[P_LP_KEY] / 72.0f;
+            voiceVol = D.kn[P_VOICE_VOL] * 0.01f;
+        }
         const double secs = (double)m / (double)sr;
 
         /* ---- the input, this chunk */
@@ -1015,7 +1067,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             for (int o = 0; o < NOSC; o++) {
                 int gl = P[oscP(o, OSC_GLIDE)];
                 float keyN = (xp == 0 || gl >= 200 || v.seqVoice || v.key == -2) ? 60.0f : v.keyNote + (float)(xp - 37);
-                float base = (float)P[oscP(o, OSC_FREQ)] + (keyN - 60.0f) + (float)P[oscP(o, OSC_FINE)] * 0.01f;
+                float base = (float)P[oscP(o, OSC_FREQ)] + (keyN - 60.0f) + D.kn[oscP(o, OSC_FINE)] * 0.01f;
                 v.target[o] = base;
                 bool fingered = gl > 100 && gl < 200;
                 float g = gl > 100 && gl < 200 ? (float)(gl - 98) : (float)gl;
@@ -1034,7 +1086,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                 float semi = v.pitch[o] + bendSemi + v.slop[o] * 0.01f + D.vcm[vi].cents * 0.01f + v.uni * (o & 1 ? -1.0f : 1.0f) + tuneSemis
                              + 0.5f * (M[MD_O1_FREQ + o] + M[MD_OALL_FREQ]);
                 hz[o] = clampf(hzOf(semi), 1.0f, srOS * 0.45f);
-                lev[o] = clampf((float)P[oscP(o, OSC_LEVEL)] + M[MD_O1_LEV + o] + M[MD_OALL_LEV], 0.0f, 100.0f) * 0.01f;
+                lev[o] = clampf(D.kn[oscP(o, OSC_LEVEL)] + M[MD_O1_LEV + o] + M[MD_OALL_LEV], 0.0f, 100.0f) * 0.01f;
             }
             /* the keyboard's note for the filter (osc 1's glide) */
             const float filtKey = v.pitch[0] - (float)P[oscP(0, OSC_FREQ)];
@@ -1045,12 +1097,12 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             if (P[oscP(2, OSC_SHSEQ)] > 0 && usesSeq) w3 = clampi((int)D.seqVal[P[oscP(2, OSC_SHSEQ)] - 1], 0, 127);
             if (P[oscP(3, OSC_SHSEQ)] > 0 && usesSeq) w4 = clampi((int)D.seqVal[P[oscP(3, OSC_SHSEQ)] - 1], 0, 127);
             const float *t3 = D.waves[clampi(w3, 0, 127)], *t4 = D.waves[clampi(w4, 0, 127)];
-            const float fm3 = clampf((float)P[oscP(2, OSC_FM)] + M[MD_FM43], 0.0f, 100.0f) * 0.03f;
-            const float fm4 = clampf((float)P[oscP(3, OSC_FM)] + M[MD_FM34], 0.0f, 100.0f) * 0.03f;
-            const float rm3 = clampf((float)P[oscP(2, OSC_RING)] + M[MD_RM43], 0.0f, 100.0f) * 0.01f;
-            const float rm4 = clampf((float)P[oscP(3, OSC_RING)] + M[MD_RM34], 0.0f, 100.0f) * 0.01f;
-            const float nLv = clampf((float)P[P_NOISE] + M[MD_NOISE], 0.0f, 100.0f) * 0.01f;
-            const float eLv = clampf((float)P[P_EXTIN] + M[MD_EXTIN], 0.0f, 100.0f) * 0.04f;   /* (a gain stage: it can overdrive) */
+            const float fm3 = clampf(D.kn[oscP(2, OSC_FM)] + M[MD_FM43], 0.0f, 100.0f) * 0.03f;
+            const float fm4 = clampf(D.kn[oscP(3, OSC_FM)] + M[MD_FM34], 0.0f, 100.0f) * 0.03f;
+            const float rm3 = clampf(D.kn[oscP(2, OSC_RING)] + M[MD_RM43], 0.0f, 100.0f) * 0.01f;
+            const float rm4 = clampf(D.kn[oscP(3, OSC_RING)] + M[MD_RM34], 0.0f, 100.0f) * 0.01f;
+            const float nLv = clampf(D.kn[P_NOISE] + M[MD_NOISE], 0.0f, 100.0f) * 0.01f;
+            const float eLv = clampf(D.kn[P_EXTIN] + M[MD_EXTIN], 0.0f, 100.0f) * 0.04f;   /* (a gain stage: it can overdrive) */
             (void)noiseLv;
             (void)extLv;
 
@@ -1083,24 +1135,24 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             }
 
             /* ---- the filters' cutoff (semitones), smoothed (the knob's steps not heard) */
-            const float envAmt = clampf((float)P[P_LP_ENV] + M[MD_E1_AMT] + M[MD_EALL_AMT], -99.0f, 99.0f) * (164.0f / 99.0f) / 1.3f;   /* (99: the whole range) */
-            const float split = clampf((float)P[P_LP_SPLIT] + M[MD_LPSPLIT], 0.0f, 100.0f) * 0.24f;
-            float cutBase = (float)P[P_LP_FREQ] + M[MD_LP] + filtKey * keyAmt + v.mslide * 80.0f - 29.0f;
+            const float envAmt = clampf(D.kn[P_LP_ENV] + M[MD_E1_AMT] + M[MD_EALL_AMT], -99.0f, 99.0f) * (164.0f / 99.0f) / 1.3f;   /* (99: the whole range) */
+            const float split = clampf(D.kn[P_LP_SPLIT] + M[MD_LPSPLIT], 0.0f, 100.0f) * 0.24f;
+            float cutBase = D.kn[P_LP_FREQ] + M[MD_LP] + filtKey * keyAmt + v.mslide * 80.0f - 29.0f;
             float cutT[2] = {cutBase + split + M[MD_LEFT_LP] + D.vcm[vi].cutoff * 12.0f, cutBase - split + M[MD_RIGHT_LP] + D.vcm[vi].cutoff2 * 12.0f};
             for (int c = 0; c < 2; c++) {
                 if (v.cutSm[c] < -900.0f)
                     v.cutSm[c] = cutT[c];
                 v.cutSm[c] += (cutT[c] - v.cutSm[c]) * 0.35f;
             }
-            const float res = clampf((float)P[P_LP_RES] + M[MD_RES], 0.0f, 100.0f) * 0.01f;
+            const float res = clampf(D.kn[P_LP_RES] + M[MD_RES], 0.0f, 100.0f) * 0.01f;
             float kRes[2] = {clampf(res + M[MD_LEFT_RES] * 0.01f, 0.0f, 1.0f), clampf(res + M[MD_RIGHT_RES] * 0.01f, 0.0f, 1.0f)};
             for (float &k : kRes)
                 /* (4-pole: gentle over the lower half, then steeply up; it sings on its own only in the last few steps, as
                     DSI's analog filters do. 2-pole: peaks, never oscillates) */
                 k = four ? 4.35f * (0.35f * k + 0.65f * std::pow(k, 2.2f)) : k * 1.75f;
-            const float audioMod = (float)P[P_LP_AUDIO] * 0.01f * 36.0f;
-            const float vcaLv = clampf((float)P[P_VCA_LEVEL] + M[MD_VCA], 0.0f, 100.0f) * 0.01f;
-            const float vcaEnv = clampf((float)P[P_VCA_ENV] + M[MD_E2_AMT] + M[MD_EALL_AMT], 0.0f, 100.0f) * 0.01f;
+            const float audioMod = D.kn[P_LP_AUDIO] * 0.01f * 36.0f;
+            const float vcaLv = clampf(D.kn[P_VCA_LEVEL] + M[MD_VCA], 0.0f, 100.0f) * 0.01f;
+            const float vcaEnv = clampf(D.kn[P_VCA_ENV] + M[MD_E2_AMT] + M[MD_EALL_AMT], 0.0f, 100.0f) * 0.01f;
             /* OUTPUT PAN: where the left and the right signal sit */
             static const float PANS[NPANMODE] = {1.0f, 0.66f, 0.33f, 0.0f, -0.33f, -0.66f, -1.0f};
             float spread = PANS[clampi(P[P_PAN], 0, NPANMODE - 1)];
@@ -1114,18 +1166,18 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             gains(-spread + shift, lL, lR);
             gains(spread + shift, rL, rR);
             /* the high pass (0: off), the tuned feedback, the distortion, the delay */
-            const float hpV = clampf((float)P[P_HP_FREQ] + M[MD_HP], 0.0f, 99.0f);
+            const float hpV = clampf(D.kn[P_HP_FREQ] + M[MD_HP], 0.0f, 99.0f);
             const bool hpPre = P[P_HP_PRE] != 0, hpOn = hpV > 0.5f;
             const float hpG = hpOn ? std::tan(PI * minf(20.0f * std::pow(800.0f, hpV / 99.0f), sr * 0.45f) / sr) : 0.0f;
-            const float fbSemi = 24.0f + (float)P[P_FB_FREQ] + 0.5f * M[MD_FB_FREQ];
+            const float fbSemi = 24.0f + D.kn[P_FB_FREQ] + 0.5f * M[MD_FB_FREQ];
             const float fbLen = clampf(sr / hzOf(fbSemi) - 3.0f, 1.0f, (float)v.fbBuf[0].size() - 3.0f);   /* (less the converters' few samples) */
-            const float fbL = clampf((float)P[P_FB_LEVEL] + M[MD_FB_AMT], 0.0f, 100.0f) * 0.01f;
+            const float fbL = clampf(D.kn[P_FB_LEVEL] + M[MD_FB_AMT], 0.0f, 100.0f) * 0.01f;
             const float fbG = fbL * (1.25f + 0.6f * fbL);   /* (60: a plucked string rings; 100: it howls) */
             const bool grunge = P[P_FB_GRUNGE] != 0;
-            const float dist = clampf((float)P[P_DIST] + (P[P_DIST] > 1 ? M[MD_DIST] : 0.0f), 0.0f, 99.0f);
+            const float dist = clampf(D.kn[P_DIST] + (P[P_DIST] > 1 ? M[MD_DIST] : 0.0f), 0.0f, 99.0f);
             const bool distPre = P[P_DIST_PRE] != 0;
-            const float dfb1 = clampf((float)P[P_DFB1] + M[MD_DFB1], 0.0f, 100.0f) * 0.0099f;
-            const float dfb2 = clampf((float)P[P_DFB2] + M[MD_DFB2], 0.0f, 100.0f) * 0.0095f;
+            const float dfb1 = clampf(D.kn[P_DFB1] + M[MD_DFB1], 0.0f, 100.0f) * 0.0099f;
+            const float dfb2 = clampf(D.kn[P_DFB2] + M[MD_DFB2], 0.0f, 100.0f) * 0.0095f;
             float tapLen[NTAP], tapAmt[NTAP];
             for (int t = 0; t < NTAP; t++) {
                 int tv = P[tapP(t, TAP_TIME)];
@@ -1135,7 +1187,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                     while (secsT > 1.0f)
                         secsT *= 0.5f;
                 } else {
-                    float f = clampf((float)tv + M[MD_D1_TIME + t] + M[MD_DALL_TIME], 0.0f, 150.0f);
+                    float f = clampf(D.kn[tapP(t, TAP_TIME)] + M[MD_D1_TIME + t] + M[MD_DALL_TIME], 0.0f, 150.0f);
                     if (f < 22.0f)
                         secsT = f / 22.0f * 0.000478f;
                     else if (f <= 94.0f)
@@ -1146,7 +1198,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                 tapLen[t] = clampf(secsT * sr, 1.0f, (float)v.dly.size() - 3.0f);
                 if (v.dTime[t] < 0.0f)
                     v.dTime[t] = tapLen[t];
-                tapAmt[t] = clampf((float)P[tapP(t, TAP_AMT)] + M[MD_D1_AMT + t] + M[MD_DALL_AMT], 0.0f, 100.0f) * 0.01f;
+                tapAmt[t] = clampf(D.kn[tapP(t, TAP_AMT)] + M[MD_D1_AMT + t] + M[MD_DALL_AMT], 0.0f, 100.0f) * 0.01f;
             }
 
             /* ---- the voice, sample by sample, as the manual's signal path draws it:

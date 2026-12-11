@@ -85,6 +85,17 @@ int main(int argc, char **argv)
             return 1;
     }
     auto img = ed->createComponentSnapshot(ed->getLocalBounds(), true, scale);
+    if (std::getenv("HOLYMOLY_BENCH")) {   /* (the GUI's cost: a whole frame, a knob turned, at this scale) */
+        auto ms = [](auto f, int n) { auto t0 = juce::Time::getMillisecondCounterHiRes(); for (int i = 0; i < n; i++) f(); return (juce::Time::getMillisecondCounterHiRes() - t0) / n; };
+        double whole = ms([&] { ed->createComponentSnapshot(ed->getLocalBounds(), true, scale); }, 10);
+        juce::Component *knob = nullptr;
+        for (auto *c : ed->getChildren())
+            for (auto *k : c->getChildren())
+                if (knob == nullptr && k->isVisible() && k->getWidth() > 40 && dynamic_cast<HolyMolyPanel::Live *>(k) != nullptr)
+                    knob = k;
+        double one = knob ? ms([&] { ed->createComponentSnapshot(knob->getBoundsInParent(), true, scale); }, 200) : -1.0;
+        std::printf("bench: whole frame %.2f ms, one knob %.3f ms (scale %.1f)\n", whole, one, scale);
+    }
     juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile(out);
     f.deleteFile();
     juce::FileOutputStream os(f);

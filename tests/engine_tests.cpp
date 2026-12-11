@@ -112,6 +112,47 @@ int main()
         CHECK(rms(r.L, 960, 1920) < 0.01f, "release 0: still sounding after 20 ms");
         CHECK(d0 < 0.2f, "release 0: a click (step %.3f)", d0);
     }
+    /* ---- no crackle: a knob jumped from one end to the other while a chord plays (a controller, automation, the phone)
+       glides - the step no sharper than the sound itself before and after */
+    {
+        const int jumps[] = {P_LP_FREQ, P_LP_RES, P_DIST, P_HP_FREQ, P_FB_LEVEL, P_VOICE_VOL, P_VCA_LEVEL, oscP(0, OSC_LEVEL), P_LP_ENV};
+        for (int p : jumps) {
+            Engine e;
+            e.prepare(sr);
+            Program pr;
+            programInit(pr);
+            pr.p[P_LP_FREQ] = 100;
+            pr.p[P_VCA_SUS] = 100;
+            pr.p[P_VOICE_VOL] = 60;
+            pr.p[p] = (int16_t)PARAMS[p].lo + (p == P_VOICE_VOL || p == P_LP_FREQ ? 30 : 0);
+            e.setProgram(pr);
+            for (int k : {48, 55, 60, 64})
+                e.noteOn(k, 0.8f);
+            auto a0 = play(e, 9600);
+            e.setParam(p, PARAMS[p].hi);
+            auto a1 = play(e, 4800);
+            auto mx = [](const std::vector<float> &x, size_t b, size_t c) { float m = 0; for (size_t i = b + 1; i < c; i++) m = std::max(m, std::fabs(x[i] - x[i - 1])); return m; };
+            float pre = mx(a0.L, 4800, 9600), at = mx(a1.L, 0, 960), post = mx(a1.L, 2400, 4800);
+            CHECK(at <= 1.5f * std::max(pre, post) + 1e-4f, "%s jumped: a click (step %.4f, before %.4f, after %.4f)", PARAMS[p].name, at, pre, post);
+        }
+    }
+    /* ---- asleep when nothing plays: after the last note's tail, a block costs next to nothing and is silent */
+    {
+        Engine e;
+        e.prepare(sr);
+        Program pr;
+        programInit(pr);
+        e.setProgram(pr);
+        e.noteOn(60, 0.8f);
+        play(e, 4800);
+        e.noteOff(60);
+        play(e, 48000 * 3);
+        auto t0 = std::chrono::steady_clock::now();
+        auto r = play(e, 48000 * 10);
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        CHECK(r.peak == 0.0f, "asleep: not silent (%.6f)", r.peak);
+        CHECK(ms < 20.0, "asleep: ten seconds of nothing cost %.1f ms", ms);
+    }
     /* ---- hanging and cut notes: a DAW's next chord sharing a note (its note-on before the old note-off) keeps the
        note sounding; a program changed to mono while keys are down, then the keys let go: silence */
     {

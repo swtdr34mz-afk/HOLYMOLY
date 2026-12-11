@@ -12,7 +12,7 @@ namespace rvui
  * statics: those are freed while the host unloads the DLL, under Windows' loader lock (PROPHET 67's lesson) */
 struct Store
 {
-    juce::Typeface::Ptr t[4];
+    juce::Typeface::Ptr t[4], hand;
     juce::Image tag;
     std::map<int, juce::Image> coat;     /* the powder coat's tile, per pixel density */
 };
@@ -26,6 +26,7 @@ static Store &get()
         store->t[1] = juce::Typeface::createSystemTypefaceFor(BinaryData::FiraSansBold_ttf, BinaryData::FiraSansBold_ttfSize);
         store->t[2] = juce::Typeface::createSystemTypefaceFor(BinaryData::FiraSansExtraBold_ttf, BinaryData::FiraSansExtraBold_ttfSize);
         store->t[3] = juce::Typeface::createSystemTypefaceFor(BinaryData::AnonymousProBold_ttf, BinaryData::AnonymousProBold_ttfSize);
+        store->hand = juce::Typeface::createSystemTypefaceFor(BinaryData::HerrVonMuellerhoffRegular_ttf, BinaryData::HerrVonMuellerhoffRegular_ttfSize);
         store->tag = juce::ImageFileFormat::loadFrom(BinaryData::swtdr34mztag_png, BinaryData::swtdr34mztag_pngSize);
     }
     return *store;
@@ -1317,6 +1318,66 @@ void drawButtonWear(juce::Graphics &g, juce::Rectangle<float> face, int seed)
         g.setColour(Colours::white.withAlpha(0.12f));
         g.drawLine(x, y, x + std::cos(ang) * len, y + std::sin(ang) * len, 0.5f);
     }
+}
+
+/* ---------------------------------------------------------------------------- the autograph --- */
+/* "Error Kit", signed on the panel long ago with a silver paint marker: most of it rubbed away by hands, gigs and
+ * cases - you find it only when you look. The ink: the hand's strokes made a little fuller (a marker's even line), then
+ * worn: a wiped band where palms rest across it, the lacquer's grain showing through, the ends of the strokes gone */
+void drawAutograph(juce::Graphics &g, juce::Point<float> at, float height, float angle, float sc)
+{
+    using namespace juce;
+    Font f(FontOptions(get().hand).withHeight(height));
+    GlyphArrangement ga;
+    ga.addLineOfText(f, "Error Kit", 0.0f, 0.0f);
+    Path p;
+    ga.createPath(p);
+    /* the flourish under it, one stroke back from the t's foot */
+    auto b = p.getBounds();
+    Path sw;
+    sw.startNewSubPath(b.getX() + b.getWidth() * 0.12f, b.getBottom() + height * 0.02f);
+    sw.cubicTo(b.getX() + b.getWidth() * 0.45f, b.getBottom() + height * 0.16f, b.getRight() * 0.85f, b.getBottom() - height * 0.02f,
+               b.getRight() + height * 0.18f, b.getBottom() - height * 0.22f);
+    p.applyTransform(AffineTransform::translation(-b.getX(), -b.getY()));
+    sw.applyTransform(AffineTransform::translation(-b.getX(), -b.getY()));
+    const float W = b.getWidth() + height * 0.5f, H = b.getHeight() + height * 0.5f;
+    const int iw = jmax(1, (int)std::ceil(W * sc)), ih = jmax(1, (int)std::ceil(H * sc));
+    Image ink(Image::ARGB, iw, ih, true);
+    {
+        Graphics ig(ink);
+        ig.addTransform(AffineTransform::scale(sc).translated(0.0f, 0.0f));
+        ig.setColour(Colour(0xffdfe2ea));
+        ig.fillPath(p);
+        ig.strokePath(p, PathStrokeType(height * 0.018f, PathStrokeType::curved, PathStrokeType::rounded));
+        ig.strokePath(sw, PathStrokeType(height * 0.03f, PathStrokeType::curved, PathStrokeType::rounded));
+    }
+    {   /* the wear: per pixel, the ink kept where the noise allows */
+        Image::BitmapData bd(ink, Image::BitmapData::readWrite);
+        auto hash = [](int x, int y, int s) { uint32_t h = (uint32_t)(x * 374761393 + y * 668265263 + s * 2147483647); h = (h ^ (h >> 13)) * 1274126177u; return (float)((h ^ (h >> 16)) & 0xffff) / 65535.0f; };
+        auto smoothstep = [](float a, float b, float x) { float t = juce::jlimit(0.0f, 1.0f, (x - a) / (b - a)); return t * t * (3.0f - 2.0f * t); };
+        auto vnoise = [&](float x, float y, int s) {
+            int xi = (int)std::floor(x), yi = (int)std::floor(y);
+            float fx = x - (float)xi, fy = y - (float)yi;
+            fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+            float a = hash(xi, yi, s), bb = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s);
+            return (a + (bb - a) * fx) + ((c + (d - c) * fx) - (a + (bb - a) * fx)) * fy;
+        };
+        for (int y = 0; y < bd.height; y++)
+            for (int x = 0; x < bd.width; x++) {
+                auto c = bd.getPixelColour(x, y);
+                if (c.getAlpha() == 0) continue;
+                float u = (float)x / sc, v = (float)y / sc;
+                float blot = 0.55f * vnoise(u / 9.0f, v / 9.0f, 3) + 0.3f * vnoise(u / 3.5f, v / 3.5f, 7) + 0.15f * vnoise(u / 1.2f, v / 1.2f, 11);
+                /* the palm's band: across the middle, a little slanted */
+                float band = std::exp(-std::pow((u / W - 0.55f - (v / H - 0.5f) * 0.35f) / 0.16f, 2.0f));
+                float keep = smoothstep(0.27f + 0.22f * band, 0.52f + 0.2f * band, blot);
+                float grain = 0.75f + 0.25f * hash(x, y, 19);
+                bd.setPixelColour(x, y, c.withMultipliedAlpha(keep * grain * 0.46f));
+            }
+    }
+    Graphics::ScopedSaveState ss(g);
+    g.addTransform(AffineTransform::rotation(angle).translated(at.x, at.y));
+    g.drawImage(ink, Rectangle<float>(0.0f, 0.0f, W, H));
 }
 
 } // namespace rvui

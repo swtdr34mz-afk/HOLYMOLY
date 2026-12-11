@@ -659,15 +659,26 @@ public:
     ProgDisplay(HolyMolyProcessor &p, HolyMolyPanel &pn) : proc(p), panel(pn) {}
     void paint(juce::Graphics &g) override
     {
+        /* the screen, the number and the name drawn once (again when they change); only the scope's line each frame */
         auto r = getLocalBounds().toFloat().reduced(1.0f);
-        screen(g, r, C_HEAD);
-        auto in = r.reduced(12.0f, 4.0f);
-        auto sc = in.removeFromRight(150.0f).reduced(0, 6);
-        g.setFont(mono(13.0f)); g.setColour(C_HEAD.withAlpha(0.85f));
+        const float ps = juce::jlimit(1.0f, 4.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
         int n = proc.getCurrentProgram();
-        g.drawText(juce::String(n + 1).paddedLeft('0', 3) + (proc.edited() ? " *" : ""), in.removeFromTop(16), juce::Justification::centredLeft);
-        g.setFont(title(22.0f));
-        glowText(g, proc.programName(), in, juce::Justification::centredLeft, TXT, 0.8f);
+        juce::String key = juce::String(n) + (proc.edited() ? "*" : "") + proc.programName() + juce::String(ps);
+        if (key != cacheKey || !cache.isValid()) {
+            cacheKey = key;
+            cache = juce::Image(juce::Image::ARGB, (int)std::ceil((float)getWidth() * ps), (int)std::ceil((float)getHeight() * ps), true);
+            juce::Graphics c(cache);
+            c.addTransform(juce::AffineTransform::scale(ps));
+            screen(c, r, C_HEAD);
+            auto in = r.reduced(12.0f, 4.0f);
+            in.removeFromRight(150.0f);
+            c.setFont(mono(13.0f)); c.setColour(C_HEAD.withAlpha(0.85f));
+            c.drawText(juce::String(n + 1).paddedLeft('0', 3) + (proc.edited() ? " *" : ""), in.removeFromTop(16), juce::Justification::centredLeft);
+            c.setFont(title(22.0f));
+            glowText(c, proc.programName(), in, juce::Justification::centredLeft, TXT, 0.8f);
+        }
+        g.drawImage(cache, getLocalBounds().toFloat());
+        auto sc = r.reduced(12.0f, 4.0f).removeFromRight(150.0f).reduced(0, 6);
         juce::Path s;
         for (int i = 0; i < 150; i++) {
             float v = proc.scope[(size_t)(i * 3)].load();
@@ -677,14 +688,20 @@ public:
         glowStroke(g, s, C_FX, 1.2f, 0.5f);
         screenGlass(g, r);
     }
-    void poll() override { int s = proc.scopeSeq.load(); if (s != seq) { seq = s; repaint(); } }
+    void poll() override
+    {
+        int s = proc.scopeSeq.load();
+        if (s != seq && ++tick % 2 == 0) { seq = s; repaint(); }   /* (the scope at 15 frames a second: enough to see) */
+    }
     void mouseDown(const juce::MouseEvent &) override { panel.programMenu(getScreenBounds()); }
     swtd::Found tip() override { swtd::Found f; f.label = "Program"; return f; }
 
 private:
     HolyMolyProcessor &proc;
     HolyMolyPanel &panel;
-    int seq = -1;
+    int seq = -1, tick = 0;
+    juce::Image cache;
+    juce::String cacheKey;
 };
 
 /* ---------------------------------------------------------------------------- the view --- */
