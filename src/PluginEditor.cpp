@@ -773,9 +773,9 @@ void Panel::build()
     /* ---- LFOs: 1-4 (their lights: the LFO's swing), FREQUENCY, AMOUNT, SHAPE, DESTINATION, KEY SYNC */
     {
         for (int i = 0; i < NLFO; i++)
-            button(640, 74.0f + 36.0f * (float)i, [this, i] { lfoSel = i; touch(lfoP(i, LFO_FREQ)); }, [this, i] { return lfoSel == i; },
+            button(652, 84.0f + 34.0f * (float)i, [this, i] { lfoSel = i; touch(lfoP(i, LFO_FREQ)); }, [this, i] { return lfoSel == i; },
                    "LFO " + juce::String(i + 1));
-        leds({668, 56, 14, 144}, NLFO, [this](int i) { return 0.5f + 0.5f * proc.lfoNow[i].load(); });
+        leds({680, 67, 14, 136}, NLFO, [this](int i) { return 0.5f + 0.5f * proc.lfoNow[i].load(); });
         sknob(744, A1, [this] { return lfoP(lfoSel, LFO_FREQ); });
         sknob(828, A1, [this] { return lfoP(lfoSel, LFO_AMT); });
         sknob(744, C1, [this] { return lfoP(lfoSel, LFO_SHAPE); });
@@ -1024,7 +1024,7 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
     /* ---- LFOs */
     sec(602, B1T, 940, B1B, "LFOs");
     for (int i = 0; i < NLFO; i++)
-        small(C(618, 74.0f + 36.0f * (float)i, 14, 14), String(i + 1), Justification::centred, 10.0f);
+        small(C(630, 84.0f + 34.0f * (float)i, 14, 14), String(i + 1), Justification::centred, 10.0f);
     under(744, A1, "FREQUENCY");
     under(828, A1, "AMOUNT");
     under(744, C1, "SHAPE");
