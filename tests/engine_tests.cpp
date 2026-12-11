@@ -1,0 +1,248 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (HOLYMOLY) */
+/* HOLYMOLY's engine alone (no JUCE): it plays in tune, its envelopes are as long as they say, every program and any
+ * patch stays finite and under -3 dBFS, no program sounds by itself, the sequencer steps, the .syx round trip holds,
+ * and how much a voice costs. Run: build-tests/engine_tests (exit 1 on a failure). */
+#include "Engine.h"
+#include "Presets.h"
+#include "SyxImport.h"
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <random>
+#include <vector>
+
+using namespace hm;
+static int fails = 0;
+#define CHECK(c, ...)                                                                                                  \
+    do {                                                                                                               \
+        if (!(c)) {                                                                                                    \
+            std::printf("FAIL: " __VA_ARGS__);                                                                         \
+            std::printf("\n");                                                                                         \
+            fails++;                                                                                                   \
+        }                                                                                                              \
+    } while (0)
+
+struct Run {
+    std::vector<float> L, R;
+    float peak = 0.0f;
+    bool finite = true;
+};
+static Run play(Engine &e, int samples, int block = 256)
+{
+    Run r;
+    r.L.resize((size_t)samples);
+    r.R.resize((size_t)samples);
+    for (int at = 0; at < samples; at += block) {
+        int n = std::min(block, samples - at);
+        e.render(nullptr, nullptr, r.L.data() + at, r.R.data() + at, n);
+    }
+    for (int i = 0; i < samples; i++) {
+        if (!std::isfinite(r.L[(size_t)i]) || !std::isfinite(r.R[(size_t)i]))
+            r.finite = false;
+        r.peak = std::max(r.peak, std::max(std::fabs(r.L[(size_t)i]), std::fabs(r.R[(size_t)i])));
+    }
+    return r;
+}
+static float rms(const std::vector<float> &x, size_t a, size_t b)
+{
+    double s = 0.0;
+    for (size_t i = a; i < b && i < x.size(); i++)
+        s += (double)x[i] * x[i];
+    return (float)std::sqrt(s / (double)std::max<size_t>(1, b - a));
+}
+static float pitchHz(const std::vector<float> &x, float sr, size_t a, size_t b)
+{
+    int n = 0;
+    size_t first = 0, last = 0;
+    for (size_t i = a + 1; i < b; i++)
+        if (x[i - 1] <= 0.0f && x[i] > 0.0f) {
+            if (!n) first = i;
+            last = i;
+            n++;
+        }
+    return n > 1 ? (float)(n - 1) * sr / (float)(last - first) : 0.0f;
+}
+
+int main()
+{
+    const float sr = 48000.0f;
+    /* ---- the init patch plays middle C in tune (a sawtooth through the open filter) */
+    {
+        Engine e;
+        e.prepare(sr);
+        Program p;
+        programInit(p);
+        p.p[oscP(1, OSC_LEVEL)] = 0;                 /* (one oscillator: a clean pitch) */
+        e.setProgram(p);
+        e.noteOn(69, 0.8f);
+        auto r = play(e, 24000);
+        float hz = pitchHz(r.L, sr, 4000, 24000);
+        CHECK(std::fabs(hz - 440.0f) < 3.0f, "A4 played at %.1f Hz", hz);
+        CHECK(r.peak > 0.05f, "the init patch is nearly silent (%.3f)", r.peak);
+        CHECK(r.peak <= 0.7080f, "the init patch over -3 dBFS (%.3f)", r.peak);
+    }
+    /* ---- a long release still sounds a second after the key (the coefficients exact, not capped) */
+    {
+        Engine e;
+        e.prepare(sr);
+        Program p;
+        programInit(p);
+        p.p[P_VCA_REL] = 110;
+        e.setProgram(p);
+        e.noteOn(60, 0.8f);
+        play(e, 9600);
+        e.noteOff(60);
+        auto r = play(e, 48000 * 2);
+        float at1 = rms(r.L, 48000, 52800);
+        CHECK(at1 > 0.01f, "release 110: silent a second after the key (rms %.4f)", at1);
+        /* and a short one is short */
+        Engine e2;
+        e2.prepare(sr);
+        p.p[P_VCA_REL] = 10;
+        e2.setProgram(p);
+        e2.noteOn(60, 0.8f);
+        play(e2, 9600);
+        e2.noteOff(60);
+        auto r2 = play(e2, 24000);
+        CHECK(rms(r2.L, 12000, 24000) < 0.001f, "release 10 still sounding after a quarter second");
+    }
+    /* ---- 4, 8 and 16 voices: a chord of that many notes, each voice used */
+    for (int nv : {4, 8, 16}) {
+        Engine e;
+        e.prepare(sr);
+        e.setVoices(nv);
+        Program p;
+        programInit(p);
+        e.setProgram(p);
+        for (int k = 0; k < nv; k++)
+            e.noteOn(40 + k * 2, 0.7f);
+        auto r = play(e, 4800);
+        int used = 0;
+        for (int v = 0; v < MAXV; v++)
+            used += e.voiceLevel(v) > 0.01f;
+        CHECK(used == nv, "%d voices: %d sounding", nv, used);
+        CHECK(r.finite && r.peak <= 0.7080f, "%d voices: peak %.3f", nv, r.peak);
+    }
+    /* ---- no factory program sounds by itself (no key, a second) */
+    for (int i = 0; i < NFACTORY; i++) {
+        Engine e;
+        e.prepare(sr);
+        e.setProgram(FACTORY[i]);
+        auto r = play(e, 48000);
+        CHECK(r.peak < 0.0005f, "program %d (%s) sounds by itself (%.4f)", i + 1, FACTORY[i].name, r.peak);
+        e.noteOn(48, 0.9f);
+        e.noteOn(55, 0.9f);
+        e.noteOn(60, 0.9f);
+        auto r2 = play(e, 48000);
+        e.allOff();
+        auto r3 = play(e, 48000 * 3);
+        CHECK(r2.finite && r3.finite, "program %d (%s): not finite", i + 1, FACTORY[i].name);
+        CHECK(r2.peak > 0.01f, "program %d (%s): silent when played", i + 1, FACTORY[i].name);
+        CHECK(r2.peak <= 0.7080f, "program %d (%s): over -3 dBFS (%.3f)", i + 1, FACTORY[i].name, r2.peak);
+    }
+    /* ---- the sequencer: started, it steps (16th at 120: 8 steps a second); reset sends it back; sequence 1 to the
+       oscillators changes the pitch on its own voice */
+    {
+        Engine e;
+        e.prepare(sr);
+        Program p;
+        programInit(p);
+        p.p[P_TRIGGER] = TR_SEQ_KEY;
+        p.p[P_SEQ1_DEST] = MD_OALL_FREQ;
+        for (int s = 0; s < 4; s++)
+            p.p[stepP(0, s)] = (int16_t)(s * 24);
+        p.p[stepP(0, 4)] = STEP_RESET;
+        p.p[P_VCA_REL] = 10;
+        e.setProgram(p);
+        e.seqRun(true);
+        int changes = 0, last = -1;
+        for (int b = 0; b < 48000 / 256; b++) {
+            float L[256], R[256];
+            e.render(nullptr, nullptr, L, R, 256);
+            if (e.seqStep(0) != last) {
+                changes++;
+                last = e.seqStep(0);
+            }
+        }
+        CHECK(changes >= 7 && changes <= 10, "the sequencer took %d steps in a second (8 expected)", changes);
+        CHECK(e.seqStep(0) >= 0 && e.seqStep(0) < 4, "sequence 1 past its reset (step %d)", e.seqStep(0));
+        auto r = play(e, 24000);
+        CHECK(r.peak > 0.01f, "the sequencer's voice is silent");
+        e.seqRun(false);
+        CHECK(e.seqStep(0) == -1, "stopped, but a step still shown");
+    }
+    /* ---- the hearing guard: random patches (feedback, grunge, distortion, hack, FM, resonance) with notes - all
+       finite, none over -3 dBFS */
+    {
+        std::mt19937 rng(4711);
+        for (int t = 0; t < 60; t++) {
+            Engine e;
+            e.prepare(t % 2 ? 44100.0 : 96000.0);
+            e.setVoices(t % 3 == 0 ? 16 : 4);
+            Program p;
+            programInit(p);
+            for (int i = 0; i < P_STEP1; i++) {
+                const ParamDef &d = PARAMS[i];
+                if (i == P_VOICE_VOL || i == P_TRIGGER)
+                    continue;
+                p.p[i] = (int16_t)(d.lo + (int)(rng() % (unsigned)(d.hi - d.lo + 1)));
+            }
+            p.p[P_FB_LEVEL] = 100;
+            p.p[P_LP_RES] = 100;
+            e.setProgram(p);
+            for (int k = 0; k < 6; k++)
+                e.noteOn(30 + (int)(rng() % 60), 1.0f);
+            auto r = play(e, 24000, 64 + (int)(rng() % 400));
+            CHECK(r.finite, "random patch %d: not finite", t);
+            CHECK(r.peak <= 0.7080f, "random patch %d: over -3 dBFS (%.3f)", t, r.peak);
+        }
+    }
+    /* ---- the .syx round trip: a program out and in again is the same */
+    {
+        Program p;
+        programInit(p);
+        std::mt19937 rng(99);
+        for (int i = 0; i < NPARAM; i++) {
+            const ParamDef &d = PARAMS[i];
+            p.p[i] = (int16_t)(d.lo + (int)(rng() % (unsigned)(d.hi - d.lo + 1)));
+        }
+        std::snprintf(p.name, NAME_LEN, "Round Trip");
+        auto bytes = exportEvolverSyx(p, 1, 17);
+        auto back = importEvolverSyx(bytes.data(), bytes.size());
+        CHECK(back.size() == 1, "syx: %d programs back", (int)back.size());
+        if (back.size() == 1) {
+            int diff = 0;
+            for (int i = 0; i < NPARAM; i++)
+                if (i != P_HP_FREQ && i != P_DIST && back[0].p[i] != p.p[i]
+                    && !(i >= oscP(0, OSC_FM) && i <= oscP(1, OSC_SHSEQ) && (i - P_OSC1) % OSC_N >= OSC_FM)) {   /* (FM, ring, shape seq: osc 3 and 4 only) */
+                    if (diff < 5) std::printf("  syx: %s %d -> %d\n", PARAMS[i].id, p.p[i], back[0].p[i]);
+                    diff++;
+                }
+            CHECK(diff == 0, "syx: %d parameters changed", diff);
+            CHECK(std::strcmp(back[0].name, "Round Trip") == 0, "syx: the name came back as '%s'", back[0].name);
+        }
+    }
+    /* ---- what a voice costs (16 voices, 48 kHz): a second of sound */
+    {
+        Engine e;
+        e.prepare(sr);
+        e.setVoices(16);
+        Program p;
+        programInit(p);
+        p.p[oscP(2, OSC_LEVEL)] = 50;
+        p.p[oscP(3, OSC_LEVEL)] = 50;
+        p.p[P_FB_LEVEL] = 40;
+        p.p[tapP(0, TAP_AMT)] = 30;
+        e.setProgram(p);
+        for (int k = 0; k < 16; k++)
+            e.noteOn(36 + k * 3, 0.7f);
+        auto t0 = std::chrono::steady_clock::now();
+        play(e, 48000);
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("16 voices, 1 s of sound: %.0f ms (%.1f %% of one core)\n", ms, ms / 10.0);
+    }
+    std::printf(fails ? "%d FAILED\n" : "all tests passed\n", fails);
+    return fails ? 1 : 0;
+}
