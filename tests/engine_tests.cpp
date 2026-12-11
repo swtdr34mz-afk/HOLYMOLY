@@ -83,6 +83,35 @@ int main()
         CHECK(r.peak > 0.05f, "the init patch is nearly silent (%.3f)", r.peak);
         CHECK(r.peak <= 0.7080f, "the init patch over -3 dBFS (%.3f)", r.peak);
     }
+    /* ---- the envelopes on time: ATTACK 60 (about 0.74 s) reaches full at its time, not before; a short RELEASE is
+       quick but no click (never under 3 ms) */
+    {
+        Engine e;
+        e.prepare(sr);
+        Program p;
+        programInit(p);
+        p.p[P_VCA_ATT] = 60;
+        p.p[P_VCA_SUS] = 100;
+        e.setProgram(p);
+        e.noteOn(57, 0.9f);
+        auto r = play(e, 72000);
+        float full = rms(r.L, 62400, 67200), half = rms(r.L, 9600, 14400), atT = rms(r.L, 33600, 38400);
+        CHECK(half < full * 0.7f, "attack 60: already at %.2f of full at a third of its time", half / full);
+        CHECK(atT > full * 0.85f, "attack 60: only %.2f of full at its time", atT / full);
+        p.p[P_VCA_ATT] = 0;
+        p.p[P_VCA_REL] = 0;
+        e.setProgram(p);
+        e.noteOff(57);
+        play(e, 9600);
+        e.noteOn(57, 0.9f);
+        play(e, 9600);
+        e.noteOff(57);
+        r = play(e, 4800);
+        float d0 = 0.0f;
+        for (size_t i = 1; i < 96; i++) d0 = std::max(d0, std::fabs(r.L[i] - r.L[i - 1]));
+        CHECK(rms(r.L, 960, 1920) < 0.01f, "release 0: still sounding after 20 ms");
+        CHECK(d0 < 0.2f, "release 0: a click (step %.3f)", d0);
+    }
     /* ---- hanging and cut notes: a DAW's next chord sharing a note (its note-on before the old note-off) keeps the
        note sounding; a program changed to mono while keys are down, then the keys let go: silence */
     {

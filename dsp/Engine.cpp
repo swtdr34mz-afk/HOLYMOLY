@@ -38,6 +38,7 @@ inline float wrap01(float p) { return p - std::floor(p); }
 inline float fastHz(float semi) { return 440.0f * std::exp2((semi - 69.0f) * (1.0f / 12.0f)); }
 
 /* the envelope times: 0..110 from a millisecond to about thirty seconds (expf: exact at the short end) */
+constexpr float ATT_AIM = 1.0894f;   /* (1 + e^-2.5 / (1 - e^-2.5): from 0 the attack reaches 1 at its time) */
 inline float envSeconds(float v)
 {
     v = clampf(v, 0.0f, 120.0f);
@@ -1068,13 +1069,16 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                 const float ve = D.vcm[vi].env;
                 float ta = envSeconds(es[k].a) * ve, td = envSeconds(es[k].dcy) * ve, tr = envSeconds(es[k].r) * ve;
                 if (expo) {
-                    ec[k][0] = 1.0f - std::exp(-1.0f / (ta * 0.45f * sr));
-                    ec[k][1] = 1.0f - std::exp(-1.0f / (td * 0.25f * sr));
-                    ec[k][2] = 1.0f - std::exp(-1.0f / (tr * 0.25f * sr));
+                    /* the attack a capacitor's curve aimed past its end (c 2.5: rounded, as DSI's envelopes are) so it
+                       lands on full exactly at its time; decay and release exponential falls, -40 dB exactly at their
+                       time - the times precise, the short ones a snap (release never under 3 ms: no click) */
+                    ec[k][0] = 1.0f - std::exp(-2.5f / (ta * sr));
+                    ec[k][1] = 1.0f - std::exp(-4.6f / (std::max(td, 0.0015f) * sr));
+                    ec[k][2] = 1.0f - std::exp(-4.6f / (std::max(tr, 0.003f) * sr));
                 } else {
                     ec[k][0] = 1.0f / (ta * sr);
                     ec[k][1] = 1.0f / (td * sr);
-                    ec[k][2] = 1.0f / (tr * sr);
+                    ec[k][2] = 1.0f / (std::max(tr, 0.003f) * sr);
                 }
             }
 
@@ -1091,7 +1095,9 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             const float res = clampf((float)P[P_LP_RES] + M[MD_RES], 0.0f, 100.0f) * 0.01f;
             float kRes[2] = {clampf(res + M[MD_LEFT_RES] * 0.01f, 0.0f, 1.0f), clampf(res + M[MD_RIGHT_RES] * 0.01f, 0.0f, 1.0f)};
             for (float &k : kRes)
-                k = four ? k * k * 1.6f + k * 2.75f : k * 1.75f;   /* (4-pole: howls near the top; 2-pole: peaks, never oscillates) */
+                /* (4-pole: gentle over the lower half, then steeply up; it sings on its own only in the last few steps, as
+                    DSI's analog filters do. 2-pole: peaks, never oscillates) */
+                k = four ? 4.35f * (0.35f * k + 0.65f * std::pow(k, 2.2f)) : k * 1.75f;
             const float audioMod = (float)P[P_LP_AUDIO] * 0.01f * 36.0f;
             const float vcaLv = clampf((float)P[P_VCA_LEVEL] + M[MD_VCA], 0.0f, 100.0f) * 0.01f;
             const float vcaEnv = clampf((float)P[P_VCA_ENV] + M[MD_E2_AMT] + M[MD_EALL_AMT], 0.0f, 100.0f) * 0.01f;
@@ -1165,7 +1171,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                         if (E.t >= es[e].dl) E.st = 2;
                         break;
                     case 2:
-                        if (expo) E.v += (1.25f - E.v) * ec[e][0]; else E.v += ec[e][0];
+                        if (expo) E.v += (ATT_AIM - E.v) * ec[e][0]; else E.v += ec[e][0];
                         if (E.v >= 1.0f) { E.v = 1.0f; E.st = 3; }
                         break;
                     case 3:
