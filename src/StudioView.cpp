@@ -179,13 +179,15 @@ private:
 class SList : public Part
 {
 public:
+    float labelW = 0.0f;   /* (a fixed width for the name, so a column of them lines up) */
+public:
     SList(std::function<juce::RangedAudioParameter *()> t, juce::String l, Colour c) : target(std::move(t)), name(std::move(l)), colour(c) {}
     void paint(juce::Graphics &g) override
     {
         auto *p = target();
         if (!p) return;
         auto r = getLocalBounds().toFloat().reduced(1.0f);
-        float lw = name.isEmpty() ? 0.0f : juce::jmin(r.getWidth() * 0.4f, rvui::textWidth(label(13.0f), name) + 12.0f);
+        float lw = name.isEmpty() ? 0.0f : labelW > 0.0f ? labelW : juce::jmin(r.getWidth() * 0.4f, rvui::textWidth(label(13.0f), name) + 12.0f);
         if (lw > 0) {
             g.setFont(label(13.0f)); g.setColour(DIM.brighter(0.3f));
             g.drawFittedText(name, r.removeFromLeft(lw).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
@@ -956,7 +958,7 @@ public:
         add(new SKnob(P(P_DM_MIX), "MIX", R, 36.0f), 750, 100, 76, 84);
         for (int m = 0; m < NDMOD; m++) {
             int x = 40 + (m / 4) * 460, y = 256 + (m % 4) * 40;
-            add(new SList(P(dmodP(m, MOD_SRC)), juce::String(m + 5), R), x, y, 160, 28);
+            { auto *sl = new SList(P(dmodP(m, MOD_SRC)), juce::String(m + 5), R); sl->labelW = 26.0f; add(sl, x, y, 160, 28); }
             add(new SBar(P(dmodP(m, MOD_AMT)), R), x + 166, y, 120, 28);
             add(new SList(P(dmodP(m, MOD_DST)), "", R), x + 292, y, 140, 28);
         }
