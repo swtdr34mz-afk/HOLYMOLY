@@ -13,15 +13,21 @@ Polysynth im Geist des DSI Poly Evolver. PR #1 (`first-version`) ist ein Entwurf
 - 95 eigene Wellen nach den bekannten Namen der Evolver/VS-Wellen an denselben Nummern (1 Sine, 2 Saw, 3 Square, 4 WmBell …). **Keine VS-Daten im Plugin.** Besitzer eines echten Evolver können Waveshape-Dumps (.syx, F0 01 20 01 0A) laden → ersetzen die Wellen (gespeichert in Documents/HOLYMOLY/Waves.syx).
 - 4×16-Sequencer mit 14 Trigger-Modi, Reset/Rest, Clock Divide mit Swing, Clock Mod, Host-Sync, Tap Tempo.
 - Evolver-.syx Programme Import/Export (Programm-, Edit-Buffer- und Namens-Dumps).
-- Presets: Init + 3 SIGNATURE (Glass Choir, Drift Cathedral, Sync Monster). Engine-Tests in `tests/engine_tests.cpp` (CI).
+- Presets: Init + 3 SIGNATURE (Glass Choir, Drift Cathedral, Gravity Well – Tom: „perfekt“; ersetzt Sync Monster). Engine-Tests in `tests/engine_tests.cpp` (CI).
+- Runde 2 (11.12.):
+  - Notenfix wie TREEGONE (gemeinsame Note zweier Akkorde wird nicht abgeschnitten, Key-Mode-Wechsel bei gedrückten Tasten lässt nichts hängen).
+  - VCM ab Werk 40 % (GLOBAL-Menü), FINISH-Endstufe (`dsp/Finish.h`: EQ + Exciter, der Bass/Linie/Akkorde erkennt, ~10–15 %, an im GLOBAL-Menü).
+  - Hüllkurven exakt wie REEVES (Attack-Kondensatorkurve landet auf ihrer Zeit, −40 dB bei Decay/Release, Release ≥ 3 ms), Resonanz-Gesetz wie REEVES.
+  - Werte in Einheiten (Hz/ms/s), Host-ähnlicher NaN-Test, Hüllkurven-Test.
+  - STUDIO-Ansicht (`src/StudioView.cpp`, DR34MLESS-Stil; STUDIO-Taste unten rechts / PANEL im Studio, gespeichert), PHONE-Taste + ?, Section Zoom ab Werk aus (im ?), Controller/Automation im Display (ParamWatch), CLAP in allen Downloads, Mac-.pkg mit CLAP.
+  - Panel: Abnutzung je Regler/Taste, feinerer Lack, Tasten gleichmäßig.
+  - Manual im Plugin (`ManualText.h`) und Tooltips für jeden Regler (`TipsText.h`, Namen über `tipName()`); der Homepage-Eintrag liegt in `docs/manual-entry.py` (noch nicht auf der Homepage – dieser Chat hatte keinen Schreibzugriff aufs Homepage-Repo).
 
 ## Offen (vor „raus“)
-1. Tom hört die Hörproben bzw. den Build → Feedback zum Klang einarbeiten.
-2. Kalibrierung mit echter Hardware gegenprüfen, falls jemand einen Poly Evolver hat (C0PYC4T-Messung): Hüllkurven-Kurve, Cutoff-Hz-Tabelle, LFO-Kurve, Distortion-Kennlinie, Feedback-Schleifenverstärkung – das sind die unsichersten Werte.
-3. Manual (homepage `tools/manuals/content.py`), Tooltip-Texte (`src/TipsText.h`, `ManualText.h` sind Platzhalter), Homepage-Karte (Kategorie Synths), Discord-Post – erst beim Release.
-4. Studio-/Fader-Ansicht für DAW-User (Standard 2) – das Panel hat Auswahltasten wie das Original.
-5. MPC-Version: noch nicht gebaut (`.github/mpc-off`).
-6. CPU: 16 Stimmen ≈ 30 % eines (langsamen) Cloud-Kerns; ggf. weiter optimieren.
+1. Tom schaut Panel/Studio an (`docs/panel.png`, `docs/studio.png`) und gibt Feedback.
+2. Homepage: `docs/manual-entry.py` in `tools/manuals/content.py` einfügen, Manual-Seite bauen (ManShot), Karte (Synths), Discord-Post – erst beim Release.
+3. Kalibrierung mit echter Hardware (C0PYC4T-Messung), falls jemand einen Poly Evolver hat.
+4. MPC-Version: noch nicht gebaut (`.github/mpc-off`).
 
 ## Nächster Schritt
-Toms Klang-Feedback zu den v2-Hörproben abwarten, dann Punkt 2–4.
+Toms Feedback zu GUI/Studio abwarten; dann „raus“ → `hold` entfernen, PR auf ready.
