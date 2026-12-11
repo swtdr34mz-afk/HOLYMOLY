@@ -753,7 +753,7 @@ void StudioView::build()
         add<SSeg>(juce::StringArray{"4", "8", "16"}, C_HEAD, G("voices"))->setBounds(1004, 46, 120, 22);
         add<SSeg>(juce::StringArray{"HOST SYNC"}, C_SEQ, G("host_sync"))->setBounds(1132, 46, 112, 22);
         knob(1236, 6, G("volume"), "VOLUME", C_HEAD, 32);
-        add<GlassButton>("DEMON", [this](juce::Component &) { if (onDemon) onDemon(); }, Colour(0xffff4030))->setBounds(1312, 20, 88, 42);
+        add<GlassButton>("HOLYMOLY", [this](juce::Component &) { if (onDemon) onDemon(); }, Colour(0xffff4030))->setBounds(1312, 20, 88, 42);
         add<GlassButton>("PHONE", [this](juce::Component &c) { proc.remote.showPanel(*this, c.getBounds().expanded(0, 4)); }, C_FX)->setBounds(1408, 20, 92, 42);
         add<GlassButton>("MENU", [this](juce::Component &c) { panel.globalsMenu(c.getScreenBounds()); }, C_HEAD)->setBounds(1546, 20, 96, 42);
         add<GlassButton>("WRITE", [this](juce::Component &) { panel.writeDialog(); }, C_HEAD)->setBounds(1650, 20, 96, 42);
@@ -933,7 +933,7 @@ void StudioView::paint(juce::Graphics &g)
     g.drawImage(backdrop, juce::Rectangle<float>(0, 0, (float)W, (float)H));
 }
 
-/* ------------------------------------------------------------------------------ EXTREM DEMON's page --- */
+/* ------------------------------------------------------------------------------ HOLYMOLY mode's page --- */
 /* HOLYMOLY's own layer over the Evolver: unison, detune and drift, the spread; the shaper before the filter, the
  * second distortion after it; eight more mod slots. A sheet of dark red glass over the panel or STUDIO; X, Esc or a
  * click beside it closes it */
@@ -975,7 +975,7 @@ public:
         g.setColour(Colour(0xff5a1810)); g.drawRoundedRectangle(r, 12.0f, 1.4f);
         corners(g, r.reduced(6.0f), Colour(0xccff4030), 14.0f, 1.6f);
         g.setFont(title(24.0f));
-        glowText(g, "EXTREM DEMON", {40.0f, 16.0f, 400.0f, 34.0f}, juce::Justification::centredLeft, Colour(0xffff6a50), 1.4f);
+        glowText(g, "HOLYMOLY MODE", {40.0f, 16.0f, 400.0f, 34.0f}, juce::Justification::centredLeft, Colour(0xffff6a50), 1.4f);
         g.setFont(label(13.0f)); g.setColour(DIM);
         g.drawText("HOLYMOLY's own layer over the Evolver. Off: the Evolver as it is.", juce::Rectangle<float>(300, 24, 560, 20), juce::Justification::centredLeft);
         g.setFont(label(13.5f)); g.setColour(TXT.withAlpha(0.8f));

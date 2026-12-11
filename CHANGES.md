@@ -2,8 +2,8 @@
 
 ## Unreleased
 [minor]
-- New: EXTREM DEMON, a red switch next to HOST SYNC. Off, HOLYMOLY is the Evolver exactly as before. On: unison up to 8 copies per key with detune, drift and stereo spread, a wavefolder before the filter, a second distortion after it (Tube, Fold, Hard Clip, with drive and mix) and 8 more mod slots
-- New: EXTREM DEMON's own page (EDIT on the panel, DEMON in STUDIO)
+- New: HOLYMOLY mode, a red switch next to HOST SYNC. Off, HOLYMOLY is the Evolver exactly as before. On: unison up to 8 copies per key with detune, drift and stereo spread, a wavefolder before the filter, a second distortion after it (Tube, Fold, Hard Clip, with drive and mix) and 8 more mod slots
+- New: HOLYMOLY mode's own page (EDIT on the panel, HOLYMOLY in STUDIO)
 - Look: the studio lamp up to the left now falls softly on the metal panel
 
 ## 1.0.1

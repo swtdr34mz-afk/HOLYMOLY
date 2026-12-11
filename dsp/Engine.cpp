@@ -268,7 +268,7 @@ struct Voice {
     float pitch[NOSC] = {60, 60, 60, 60}, target[NOSC] = {60, 60, 60, 60};
     bool legato = false;
     float ph[NOSC] = {}, out3 = 0, out4 = 0, lastO1 = 0, lastO2 = 0;
-    /* EXTREM DEMON: the copies of oscillators 1 and 2 (their phases, their slow drift in cents and where it heads) */
+    /* HOLYMOLY mode: the copies of oscillators 1 and 2 (their phases, their slow drift in cents and where it heads) */
     float uph[2][8] = {}, udr[2][8] = {}, udrT[2][8] = {};
     uint32_t urng = 0x9e3779b9u;
     Env e[3];
@@ -1059,7 +1059,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             for (int s = 0; s < NMODSLOT; s++)
                 if (P[modP(s, MOD_SRC)] != MS_OFF)
                     add(P[modP(s, MOD_DST)], src(P[modP(s, MOD_SRC)]) * (float)P[modP(s, MOD_AMT)]);
-            if (P[P_DEMON])   /* (EXTREM DEMON: eight more slots) */
+            if (P[P_DEMON])   /* (HOLYMOLY mode: eight more slots) */
                 for (int s = 0; s < NDMOD; s++)
                     if (P[dmodP(s, MOD_SRC)] != MS_OFF)
                         add(P[dmodP(s, MOD_DST)], src(P[dmodP(s, MOD_SRC)]) * (float)P[dmodP(s, MOD_AMT)]);
@@ -1218,7 +1218,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             const float inc1 = hz[0] / srOS, inc2 = hz[1] / srOS, inc3 = hz[2] / sr, inc4 = hz[3] / sr;
             const bool sync = P[P_SYNC] != 0;
             float peak = 0.0f, gCut[2] = {0.1f, 0.1f};
-            /* ---- EXTREM DEMON (off: nothing of it runs). The copies of oscillators 1 and 2 spread in cents, left
+            /* ---- HOLYMOLY mode (off: nothing of it runs). The copies of oscillators 1 and 2 spread in cents, left
                  and right mirrored (wide), each with its own slow drift; the shaper folds before the filter; the second
                  distortion after the VCA, at the analog side's rate (the A/D's filter takes its edges) */
             const bool demon = P[P_DEMON] != 0;
@@ -1360,7 +1360,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                     v.ph[0] = p1;
                     v.lastO1 = o1;
                     v.lastO2 = o2;
-                    if (uni > 1) {   /* (EXTREM DEMON: the copies, no sync on them) */
+                    if (uni > 1) {   /* (HOLYMOLY mode: the copies, no sync on them) */
                         float s1 = o1, s2 = o2;
                         for (int j = 1; j < uni; j++) {
                             float q1 = v.uph[0][j] + uInc[0][j];
@@ -1376,7 +1376,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                         o2 = s2 * uW;
                     }
                     float xL = o1 * lev[0] + uL[k], xR = o2 * lev[1] + uR[k];
-                    if (shaper > 0.001f) {   /* (EXTREM DEMON: the wavefolder) */
+                    if (shaper > 0.001f) {   /* (HOLYMOLY mode: the wavefolder) */
                         const float g = 1.0f + shaper * 5.0f;
                         xL += (std::sin(xL * g * 1.2f) * 0.85f - xL) * std::min(1.0f, shaper * 1.6f);
                         xR += (std::sin(xR * g * 1.2f) * 0.85f - xR) * std::min(1.0f, shaper * 1.6f);
@@ -1398,7 +1398,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                     /* the analog VCA */
                     os[0][k] = y[0] * amp;
                     os[1][k] = y[1] * amp;
-                    if (dDrive > 0.001f && dMix > 0.001f) {   /* (EXTREM DEMON: the second distortion) */
+                    if (dDrive > 0.001f && dMix > 0.001f) {   /* (HOLYMOLY mode: the second distortion) */
                         const float pre = 1.0f + dDrive * 18.0f, back = 1.0f / (1.0f + dDrive * 3.0f);
                         for (int c = 0; c < 2; c++) {
                             float x = os[c][k], d;

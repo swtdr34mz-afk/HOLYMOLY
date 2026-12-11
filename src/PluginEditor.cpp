@@ -204,7 +204,7 @@ public:
     void setPress(std::function<void()> f) { onPress = std::move(f); }
     void paint(juce::Graphics &g) override
     {
-        if (red) {   /* (EXTREM DEMON's key: its own light, red) */
+        if (red) {   /* (HOLYMOLY mode's key: its own light, red) */
             const auto a = col::accent, b = col::accentDeep, c = col::accentOff;
             col::accent = juce::Colour(0xffff3020), col::accentDeep = juce::Colour(0xffa0120a), col::accentOff = juce::Colour(0xff2a0a08);
             drawButtonLight(g, capOf(getLocalBounds().toFloat()), lit, down, isMouseOver());
@@ -939,12 +939,12 @@ void Panel::build()
         button(1566, 652, [this, hs] { hs->beginChangeGesture(); hs->setValueNotifyingHost(hs->getValue() > 0.5f ? 0.0f : 1.0f); hs->endChangeGesture(); touchGlobal(hs); },
                [hs] { return hs->getValue() > 0.5f; }, "HOST SYNC")->param = [hs] { return hs; };
         /* PHONE: the phone remote's QR code (lit while the remote is on); the ? beside it */
-        /* EXTREM DEMON: on / off (red when on), and its page */
+        /* HOLYMOLY mode: on / off (red when on), and its page */
         {
-            auto *dm = button(1628, 652, toggle(P_DEMON), [this] { return proc.value(P_DEMON) != 0; }, "EXTREM DEMON");
+            auto *dm = button(1642, 652, toggle(P_DEMON), [this] { return proc.value(P_DEMON) != 0; }, "HOLYMOLY MODE");
             dm->red = true;
             dm->param = [this] { return proc.param(P_DEMON); };
-            button(1686, 652, [this] { if (onDemon) onDemon(); }, [] { return false; }, "DEMON EDIT");
+            button(1706, 652, [this] { if (onDemon) onDemon(); }, [] { return false; }, "HOLYMOLY MODE EDIT");
         }
         button(1650, 748, [this] { if (onStudio) onStudio(); }, [] { return false; }, "STUDIO");
         auto *ph = button(1722, 748, {}, [this] { return proc.remote.isEnabled(); }, "PHONE");
@@ -1187,8 +1187,8 @@ void Panel::paintBackground(juce::Graphics &g, float sc)
     under(1566, 652, "HOST SYNC", 21.0f);
     under(1722, 748, "PHONE", 21.0f);
     under(1650, 748, "STUDIO", 21.0f);
-    under(1628, 652, "DEMON", 21.0f);
-    under(1686, 652, "EDIT", 21.0f);
+    under(1642, 652, "HOLYMOLY", 21.0f);
+    under(1706, 652, "EDIT", 21.0f);
     under(1772, 648, "MASTER VOLUME", 46.0f);
     /* signed long ago with a silver marker, bottom right where the maker's tag was: nearly gone */
     drawAutograph(g, {1476.0f, 696.0f, 104.0f, 88.0f}, -0.06f, sc);

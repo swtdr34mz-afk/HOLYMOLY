@@ -153,7 +153,7 @@ int main()
         CHECK(r.peak == 0.0f, "asleep: not silent (%.6f)", r.peak);
         CHECK(ms < 20.0, "asleep: ten seconds of nothing cost %.1f ms", ms);
     }
-    /* ---- EXTREM DEMON: switched on with nothing of it turned up, the sound is the Evolver's to the sample; turned all
+    /* ---- HOLYMOLY mode: switched on with nothing of it turned up, the sound is the Evolver's to the sample; turned all
        the way (8 copies, full detune, drift, shaper, each distortion) on a 16-voice chord: finite, under -3 dBFS,
        and what it costs */
     {
@@ -179,15 +179,15 @@ int main()
         auto a0 = run(false, 4, 0, 0, 0), a1 = run(true, 1, 0, 0, 0);
         float d = 0.0f;
         for (size_t i = 0; i < a0.L.size(); i++) d = std::max(d, std::fabs(a0.L[i] - a1.L[i]));
-        CHECK(d < 1e-6f, "EXTREM DEMON on with nothing turned up changes the sound (%.6f)", d);
+        CHECK(d < 1e-6f, "HOLYMOLY mode on with nothing turned up changes the sound (%.6f)", d);
         for (int typ = 0; typ < 3; typ++) {
             auto t0 = std::chrono::steady_clock::now();
             auto r = run(true, 8, 100, 100, typ);
             double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
             bool fin = true;
             for (float x : r.L) fin = fin && std::isfinite(x);
-            CHECK(fin && r.peak <= 0.7080f, "EXTREM DEMON flat out (type %d): peak %.3f", typ, r.peak);
-            if (typ == 0) std::printf("EXTREM DEMON, 16 voices x 8 copies, 1 s: %.0f ms (%.1f %% of one core)\n", ms, ms / 10.0);
+            CHECK(fin && r.peak <= 0.7080f, "HOLYMOLY mode flat out (type %d): peak %.3f", typ, r.peak);
+            if (typ == 0) std::printf("HOLYMOLY mode, 16 voices x 8 copies, 1 s: %.0f ms (%.1f %% of one core)\n", ms, ms / 10.0);
         }
     }
     /* ---- hanging and cut notes: a DAW's next chord sharing a note (its note-on before the old note-off) keeps the
@@ -389,7 +389,7 @@ int main()
         CHECK(back.size() == 1, "syx: %d programs back", (int)back.size());
         if (back.size() == 1) {
             int diff = 0;
-            for (int i = 0; i < P_STEP_END; i++)   /* (the Evolver's own; EXTREM DEMON is not in its .syx) */
+            for (int i = 0; i < P_STEP_END; i++)   /* (the Evolver's own; HOLYMOLY mode is not in its .syx) */
                 if (i != P_HP_FREQ && i != P_DIST && back[0].p[i] != p.p[i]
                     && !(i >= oscP(0, OSC_FM) && i <= oscP(1, OSC_SHSEQ) && (i - P_OSC1) % OSC_N >= OSC_FM)) {   /* (FM, ring, shape seq: osc 3 and 4 only) */
                     if (diff < 5) std::printf("  syx: %s %d -> %d\n", PARAMS[i].id, p.p[i], back[0].p[i]);
