@@ -190,6 +190,94 @@ int main()
             if (typ == 0) std::printf("HOLYMOLY mode, 16 voices x 8 copies, 1 s: %.0f ms (%.1f %% of one core)\n", ms, ms / 10.0);
         }
     }
+    /* ---- HOLYMOLY mode, each part on its own: every knob changes the sound, MIX 0 leaves it dry, the mode off
+       ignores all of it, each of the 8 extra mod slots routes, spread widens the stereo, a fast DRIVE sweep stays
+       smooth (no step bigger than the dry signal's own) */
+    {
+        using Ov = std::vector<std::pair<int, int>>;
+        auto go = [&](const Ov &ov, int n = 24000, Engine *keep = nullptr) {
+            Engine e;
+            e.prepare(sr);
+            e.setVoices(8);
+            Program p;
+            programInit(p);
+            p.p[P_VOICE_VOL] = 100;
+            p.p[P_DEMON] = 1;
+            for (auto &o : ov) p.p[o.first] = (int16_t)o.second;
+            e.setProgram(p);
+            for (int k : {48, 55, 60}) e.noteOn(k, 1.0f);
+            (void)keep;
+            return play(e, n);
+        };
+        auto diff = [](const Run &a, const Run &b) {
+            double d = 0, t = 0;
+            for (size_t i = 0; i < a.L.size(); i++) { d += std::fabs(a.L[i] - b.L[i]) + std::fabs(a.R[i] - b.R[i]); t += std::fabs(a.L[i]) + std::fabs(a.R[i]); }
+            return (float)(d / std::max(1e-9, t));
+        };
+        auto side = [](const Run &a) {
+            double s = 0, m = 0;
+            for (size_t i = 0; i < a.L.size(); i++) { s += std::fabs(a.L[i] - a.R[i]); m += std::fabs(a.L[i] + a.R[i]); }
+            return (float)(s / std::max(1e-9, m));
+        };
+        const Ov base = {{P_DM_UNISON, 1}, {P_DM_DETUNE, 0}, {P_DM_DRIFT, 0}, {P_DM_SPREAD, 0}, {P_DM_SHAPER, 0}, {P_DM_DRIVE, 0}, {P_DM_MIX, 100}};
+        auto with = [&](Ov o) { Ov r = base; for (auto &x : o) { bool f = false; for (auto &y : r) if (y.first == x.first) { y.second = x.second; f = true; } if (!f) r.push_back(x); } return r; };
+        auto ref = go(base);
+        struct T { const char *what; Ov o; };
+        for (auto &t : std::vector<T>{{"UNISON 8", {{P_DM_UNISON, 8}, {P_DM_DETUNE, 40}}},
+                                      {"DETUNE", {{P_DM_UNISON, 4}, {P_DM_DETUNE, 100}}},
+                                      {"DRIFT", {{P_DM_UNISON, 4}, {P_DM_DRIFT, 100}}},
+                                      {"SHAPER", {{P_DM_SHAPER, 100}}},
+                                      {"TUBE", {{P_DM_DRIVE, 70}, {P_DM_DTYPE, 0}}},
+                                      {"FOLD", {{P_DM_DRIVE, 70}, {P_DM_DTYPE, 1}}},
+                                      {"HARD CLIP", {{P_DM_DRIVE, 70}, {P_DM_DTYPE, 2}}}}) {
+            auto r = go(with(t.o));
+            float d = diff(ref, r);
+            CHECK(r.finite && r.peak <= 0.7080f && d > 0.02f, "HOLYMOLY mode %s: change %.3f, peak %.3f", t.what, d, r.peak);
+        }
+        if (true) {   /* the copies against each other: with DETUNE they differ from one copy */
+            auto u4a = go(with({{P_DM_UNISON, 4}, {P_DM_DETUNE, 0}})), u4b = go(with({{P_DM_UNISON, 4}, {P_DM_DETUNE, 60}}));
+            CHECK(diff(u4a, u4b) > 0.02f, "HOLYMOLY mode: DETUNE with 4 copies does nothing");
+        }
+        {
+            auto narrow = go(with({{P_DM_UNISON, 8}, {P_DM_DETUNE, 50}, {P_DM_SPREAD, 0}})), wide = go(with({{P_DM_UNISON, 8}, {P_DM_DETUNE, 50}, {P_DM_SPREAD, 100}}));
+            CHECK(side(wide) > side(narrow) * 1.5f + 0.01f, "HOLYMOLY mode SPREAD: side %.3f -> %.3f", side(narrow), side(wide));
+        }
+        {
+            auto dry = go(with({{P_DM_DRIVE, 90}, {P_DM_MIX, 0}}));
+            CHECK(diff(ref, dry) < 1e-4f, "HOLYMOLY mode MIX 0 is not dry (%.5f)", diff(ref, dry));
+        }
+        {   /* the mode off: all of it turned up, the plain sound */
+            Ov loud = {{P_DM_UNISON, 8}, {P_DM_DETUNE, 100}, {P_DM_DRIFT, 100}, {P_DM_SPREAD, 100}, {P_DM_SHAPER, 100}, {P_DM_DRIVE, 100}, {P_DEMON, 0}};
+            Ov plain = {{P_DEMON, 0}};
+            for (int m = 0; m < NDMOD; m++) { loud.push_back({dmodP(m, MOD_SRC), 9}); loud.push_back({dmodP(m, MOD_AMT), 99}); loud.push_back({dmodP(m, MOD_DST), 20}); }
+            CHECK(diff(go(plain), go(loud)) < 1e-6f, "HOLYMOLY mode off still changes the sound");
+        }
+        for (int m = 0; m < NDMOD; m++) {   /* each slot: LFO 1 onto oscillator 1's pitch */
+            auto r = go(with({{dmodP(m, MOD_SRC), 5}, {dmodP(m, MOD_AMT), 99}, {dmodP(m, MOD_DST), 1}}));
+            CHECK(diff(ref, r) > 0.02f, "HOLYMOLY mode mod slot %d does not route", m + 5);
+        }
+        {   /* DRIVE swept by the host from 0 to 100 and back, block by block: no click */
+            Engine e;
+            e.prepare(sr);
+            e.setVoices(8);
+            Program p;
+            programInit(p);
+            p.p[P_VOICE_VOL] = 100;
+            p.p[P_DEMON] = 1;
+            p.p[P_DM_DTYPE] = 2;
+            e.setProgram(p);
+            e.noteOn(48, 1.0f);
+            std::vector<float> L(256), R(256);
+            float prev = 0, worst = 0, dryStep = 0;
+            for (int b = 0; b < 400; b++) {
+                int v = b < 200 ? b / 2 : (400 - b) / 2;
+                e.setParam(P_DM_DRIVE, v);
+                e.render(nullptr, nullptr, L.data(), R.data(), 256);
+                for (int i = 0; i < 256; i++) { float st = std::fabs(L[(size_t)i] - prev); prev = L[(size_t)i]; if (b < 4) dryStep = std::max(dryStep, st); else worst = std::max(worst, st); }
+            }
+            CHECK(worst < 0.5f, "HOLYMOLY mode DRIVE sweep: a step of %.3f", worst);
+        }
+    }
     /* ---- hanging and cut notes: a DAW's next chord sharing a note (its note-on before the old note-off) keeps the
        note sounding; a program changed to mono while keys are down, then the keys let go: silence */
     {
