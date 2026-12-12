@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fix: OSC SLOP and the HOLYMOLY mode DRIFT are a slow analogue drift again, not a fast random pitch jitter (two oscillators together wobbled)
 
 ## 1.1.1
 - Fix: the sequencer's modulation (noise, oscillator levels, any destination) now reaches every voice you play, not only the first one
