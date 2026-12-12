@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- MPE now switches itself on as soon as an MPE controller plays (or sends its MPE message) - no setting needed. The MPE switch still forces it on. <!-- no-announce -->
 
 ## 1.1.2
 - Fix: OSC SLOP and the HOLYMOLY mode DRIFT are a slow analogue drift again, not a fast random pitch jitter (two oscillators together wobbled)
