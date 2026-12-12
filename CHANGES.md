@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.1.2
 - Fix: OSC SLOP and the HOLYMOLY mode DRIFT are a slow analogue drift again, not a fast random pitch jitter (two oscillators together wobbled)
 
 ## 1.1.1
