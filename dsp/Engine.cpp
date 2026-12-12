@@ -269,7 +269,7 @@ struct Voice {
     bool legato = false;
     float ph[NOSC] = {}, out3 = 0, out4 = 0, lastO1 = 0, lastO2 = 0;
     /* HOLYMOLY mode: the copies of oscillators 1 and 2 (their phases, their slow drift in cents and where it heads) */
-    float uph[2][8] = {}, udr[2][8] = {}, udrT[2][8] = {};
+    float uph[2][8] = {}, udr[2][8] = {}, udrT[2][8] = {}, udrV[2][8] = {};
     uint32_t urng = 0x9e3779b9u;
     Env e[3];
     float lfoPh[NLFO] = {}, lfoOut[NLFO] = {}, lfoRnd[NLFO] = {};
@@ -284,7 +284,7 @@ struct Voice {
     int dW = 0;
     float dTime[NTAP] = {-1, -1, -1}, dfb2 = 0.0f, dOut = 0.0f;
     float gateEnv = 0.0f, gateG = 1.0f;
-    float slop[NOSC] = {}, slopT[NOSC] = {};
+    float slop[NOSC] = {}, slopT[NOSC] = {}, slopV[NOSC] = {};
     float uni = 0.0f;                                 /* its unison detune (semitones) */
     float dst[NMODDST] = {};
     float level = 0.0f, silent = 0.0f;
@@ -1091,10 +1091,17 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                     float tsec = 0.0015f * std::exp(g * 0.065f);
                     v.pitch[o] += (v.target[o] - v.pitch[o]) * (1.0f - std::exp(-(float)secs / tsec));
                 }
-                if (slopAmt > 0.0f) {                 /* OSC SLOP: a slow wander, cents */
-                    if (rndF(v.rnd) > 0.96f)
-                        v.slopT[o] = rndF(v.rnd) * slopAmt;
-                    v.slop[o] += (v.slopT[o] - v.slop[o]) * 0.01f;
+                if (slopAmt > 0.0f) {                 /* OSC SLOP: a slow, smooth wander, cents - like an analogue oscillator's
+                                                         drift: a new resting point every second or two, reached gently over
+                                                         about a second (it was a fast random jitter: audible as a wobbling
+                                                         beat between two oscillators) */
+                    if (rndF(v.rnd) < (float)secs * 0.6f)
+                        v.slopT[o] = (rndF(v.rnd) - 0.5f) * slopAmt;
+                    const float k = 1.0f - std::exp(-(float)secs / 0.9f);
+                    v.slopV[o] += (v.slopT[o] - v.slopV[o]) * k;   /* (two gentle stages: no corner when a new point comes) */
+                    v.slop[o] += (v.slopV[o] - v.slop[o]) * k;
+                } else {
+                    v.slop[o] = v.slopV[o] = v.slopT[o] = 0.0f;
                 }
                 float semi = v.pitch[o] + bendSemi + v.slop[o] * 0.01f + D.vcm[vi].cents * 0.01f + v.uni * (o & 1 ? -1.0f : 1.0f) + tuneSemis
                              + 0.5f * (M[MD_O1_FREQ + o] + M[MD_OALL_FREQ]);
@@ -1235,11 +1242,16 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                 const float det = D.kn[P_DM_DETUNE] * 0.01f, drift = D.kn[P_DM_DRIFT] * 0.01f, spread = D.kn[P_DM_SPREAD] * 0.01f;
                 for (int c = 0; c < 2; c++)
                     for (int j = 1; j < uni; j++) {
-                        /* (the drift: a new aim now and then, approached slowly) */
+                        /* (the drift: a new aim every second or two, approached gently in two stages - slow like an
+                         *  analogue oscillator, never a jitter) */
                         v.urng = v.urng * 1664525u + 1013904223u;
-                        if ((v.urng >> 24) < 3u)
+                        if ((float)(v.urng >> 8 & 0xffff) / 65536.0f < (float)secs * 0.7f) {
+                            v.urng = v.urng * 1664525u + 1013904223u;
                             v.udrT[c][j] = ((float)(v.urng >> 8 & 0xffff) / 32768.0f - 1.0f) * 14.0f * drift;
-                        v.udr[c][j] += (v.udrT[c][j] - v.udr[c][j]) * 0.004f;
+                        }
+                        const float kd = 1.0f - std::exp(-(float)secs / 0.7f);
+                        v.udrV[c][j] += (v.udrT[c][j] - v.udrV[c][j]) * kd;
+                        v.udr[c][j] += (v.udrV[c][j] - v.udr[c][j]) * kd;
                         float pos = (float)j / (float)(uni - 1) * 2.0f - 1.0f;   /* -1..1 across the copies */
                         float side = c ? -1.0f : 1.0f;
                         float cents = det * 38.0f * pos * (1.0f - 0.5f * spread + spread * side * (j & 1 ? 1.0f : 0.6f)) + v.udr[c][j];
