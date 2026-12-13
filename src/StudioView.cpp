@@ -4,6 +4,7 @@
  * a faint grid, the grain of film; on it the cards with their HUD corners, each part of the voice its own colour of
  * light; the curves on phosphor screens. */
 #include "StudioView.h"
+#include "SwtdMidiLearn.h"
 #include <cmath>
 
 using juce::Colour;
@@ -65,10 +66,7 @@ bool hostMenu(juce::Component &c, const juce::MouseEvent &e, juce::RangedAudioPa
     if (!e.mods.isPopupMenu())
         return false;
     if (p != nullptr)
-        if (auto *ed = c.findParentComponentOfClass<juce::AudioProcessorEditor>())
-            if (auto *ctx = ed->getHostContext())
-                if (auto menu = ctx->getContextMenuForParameter(p))
-                    menu->showNativeMenu(ed->getMouseXYRelative());
+        swtd::MidiLearn::showMenuFor(c, p);   /* MIDI Learn / Forget MIDI, then the host's menu */
     return true;
 }
 /* a parameter set by the panel's way (int steps), with its gesture */

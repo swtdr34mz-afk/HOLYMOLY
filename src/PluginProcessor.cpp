@@ -344,6 +344,9 @@ void HolyMolyProcessor::clearHeld()
 
 void HolyMolyProcessor::handleMidi(const juce::MidiMessage &m)
 {
+    /* a learned CC comes first (the fixed CCs below skip it); an MPE note's own CCs stay the note's */
+    if (midiLearn.handle(m, *this, mpeOn && m.getChannel() >= 2))
+        return;
     const int ch = m.getChannel();
     /* MPE switches itself on: the controller's MPE message (RPN 6 on channel 1), or notes held on two member
        channels (2..16) at once */
@@ -571,6 +574,7 @@ void HolyMolyProcessor::getStateInformation(juce::MemoryBlock &destData)
     state.setProperty("uiScaleSet", uiScaleSet.load(), nullptr);
     state.setProperty("mpe", mpeOn.load(), nullptr);
     state.setProperty("uiView", uiView.load(), nullptr);
+    midiLearn.save(state, *this);
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     auto *pg = xml->createNewChildElement("HOLYMOLYPROGRAM");
     programToXml(currentProgram(), *pg);
@@ -594,6 +598,7 @@ void HolyMolyProcessor::setStateInformation(const void *data, int sizeInBytes)
     uiScaleSet = (bool)state.getProperty("uiScaleSet", false);
     mpeOn = (bool)state.getProperty("mpe", false);
     uiView = (int)state.getProperty("uiView", 0);
+    midiLearn.load(state, *this);
     apvts.replaceState(state);
     if (hasProg) {
         /* the parameters came with the state; the name with the program */

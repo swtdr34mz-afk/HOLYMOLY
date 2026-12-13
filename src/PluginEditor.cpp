@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (HOLYMOLY) */
 #include "PluginEditor.h"
+#include "SwtdMidiLearn.h"
 #include <cstdlib>
 #include "StudioView.h"
 #include "SwtdPresets.h"
@@ -31,10 +32,7 @@ static bool hostMenu(juce::Component &c, const juce::MouseEvent &e, juce::Ranged
     if (!e.mods.isPopupMenu())
         return false;
     if (p != nullptr)
-        if (auto *ed = c.findParentComponentOfClass<juce::AudioProcessorEditor>())
-            if (auto *ctx = ed->getHostContext())
-                if (auto menu = ctx->getContextMenuForParameter(p))
-                    menu->showNativeMenu(ed->getMouseXYRelative());
+        swtd::MidiLearn::showMenuFor(c, p);   /* MIDI Learn / Forget MIDI, then the host's menu */
     return true;
 }
 
