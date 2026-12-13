@@ -40,7 +40,7 @@ std::vector<Program> build()
         {lfoP(2, LFO_FREQ), 80}, {lfoP(2, LFO_DEST), MD_OALL_FREQ},
         {fixP(FX_MODWHEEL, FIX_AMT), 10}, {fixP(FX_MODWHEEL, FIX_DST), MD_L3_AMT},
         {fixP(FX_PRESSURE, FIX_AMT), 25}, {fixP(FX_PRESSURE, FIX_DST), MD_LP},
-        {P_DIST, 8}, {tapP(0, TAP_TIME), 121}, {tapP(0, TAP_AMT), 20}, {P_DFB1, 30}, {P_SLOP, 2}, {P_VOICE_VOL, 72}}));
+        {P_DIST, 8}, {tapP(0, TAP_TIME), 121}, {tapP(0, TAP_AMT), 20}, {P_DFB1, 30}, {P_VOICE_VOL, 72}}));
     /* SIGNATURE 2, the pad: two saws a touch apart, two formant waves; the filters split left and right and an LFO
        moves the split (the stereo breathes), the tuned feedback low under it for depth, a high pass against the mud,
        two delay taps feeding back; slow envelopes; pressure: brighter, mod wheel: more movement */
@@ -57,7 +57,7 @@ std::vector<Program> build()
         {fixP(FX_MODWHEEL, FIX_AMT), 30}, {fixP(FX_MODWHEEL, FIX_DST), MD_L1_AMT},
         {fixP(FX_PRESSURE, FIX_AMT), 20}, {fixP(FX_PRESSURE, FIX_DST), MD_LP},
         {tapP(0, TAP_TIME), 130}, {tapP(0, TAP_AMT), 26}, {tapP(1, TAP_TIME), 141}, {tapP(1, TAP_AMT), 16}, {P_DFB1, 42},
-        {P_SLOP, 3}, {P_VOICE_VOL, 92}}));
+        {P_VOICE_VOL, 92}}));
     /* SIGNATURE 3, the bass: a unison stack (every voice on the one note, a few cents apart) of a sawtooth, with a
        square an octave down as its sub and the digital sine an octave down under both; oscillator 4 an octave up FMs
        that sine - but only in the first moments: ENV 3 brings the FM in on each note and takes it out again, so the
@@ -76,7 +76,7 @@ std::vector<Program> build()
         {lfoP(0, LFO_FREQ), 20}, {lfoP(0, LFO_AMT), 10}, {lfoP(0, LFO_DEST), MD_O1_PW},
         {fixP(FX_MODWHEEL, FIX_AMT), 45}, {fixP(FX_MODWHEEL, FIX_DST), MD_FM43},
         {fixP(FX_PRESSURE, FIX_AMT), 20}, {fixP(FX_PRESSURE, FIX_DST), MD_LP},
-        {P_SLOP, 3}, {P_VOICE_VOL, 34}}));
+        {P_VOICE_VOL, 34}}));
     return v;
 }
 const std::vector<Program> ALL = build();

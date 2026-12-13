@@ -138,7 +138,7 @@ const ParamDef PARAMS[NPARAM] = {
     {"keymode", "Key Mode", 0, NKEYMODE - 1, KP_LAST_R, K_KEYMODE, nullptr},
     {"xpose", "Key Off/Xpose", 0, 73, 37, K_XPOSE, nullptr},
     N("pw_range", "Pitch Wheel Range", 0, 12, 2),
-    N("slop", "Osc Slop", 0, 5, 1),
+    N("slop", "Osc Slop", 0, 5, 0),   /* (off: VCM gives the analog character, fixed per voice, no drift) */
     C("in_mode", "Input Mode", NINPUTMODE, IM_STEREO, INMODE_NAME),
     C("env_shape", "Env Shape", 2, 0, ENVSHAPE),
     N("in_hack", "Input Hack", 0, 14, 0),

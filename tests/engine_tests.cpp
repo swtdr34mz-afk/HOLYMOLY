@@ -310,6 +310,39 @@ int main()
         for (size_t i = 1; i < cents.size(); i++) worst = std::max(worst, std::fabs(cents[i] - cents[i - 1]));
         CHECK(cents.size() > 20 && worst < 2.0, "OSC SLOP jitters: %.2f cents from one 40 ms window to the next", worst);
     }
+    /* ---- VCM instead of drift: the init program has no slop, and with VCM at full a held note keeps its own fixed
+       pitch - no wander from one 40 ms window to the next (a report: free-running slop drifts unnaturally; fixed
+       per-voice offsets are the analog character) */
+    {
+        Program p;
+        programInit(p);
+        CHECK(p.p[P_SLOP] == 0, "Osc Slop should default to 0, is %d", p.p[P_SLOP]);
+        Engine e;
+        e.prepare(sr);
+        e.setVoices(8);
+        e.setVcm(1.0f);
+        for (int o = 1; o < NOSC; o++) p.p[oscP(o, OSC_LEVEL)] = 0;
+        p.p[oscP(0, OSC_LEVEL)] = 100;
+        e.setProgram(p);
+        e.noteOn(57, 1.0f);
+        auto r = play(e, (int)sr * 3);
+        const int W = (int)(sr * 0.04);
+        std::vector<double> cents;
+        double dc = 0;
+        for (float x : r.L) dc += x;
+        dc /= (double)r.L.size();
+        for (size_t w0 = (size_t)sr / 2; w0 + (size_t)W < r.L.size(); w0 += (size_t)W) {
+            double first = -1, last = -1; int n = 0;
+            for (size_t i = w0 + 1; i < w0 + (size_t)W; i++) {
+                double a = r.L[i - 1] - dc, b = r.L[i] - dc;
+                if (a < 0 && b >= 0) { double t = (double)(i - 1) + a / (a - b); if (first < 0) first = t; last = t; n++; }
+            }
+            if (n > 3) cents.push_back(1200.0 * std::log2((double)(n - 1) * sr / (last - first) / 220.0));
+        }
+        double lo = 1e9, hi = -1e9;
+        for (size_t i = 0; i < cents.size(); i++) { lo = std::min(lo, cents[i]); hi = std::max(hi, cents[i]); }
+        CHECK(cents.size() > 20 && hi - lo < 0.6, "VCM drifts: %.2f cents over 2.5 s", hi - lo);
+    }
     /* ---- hanging and cut notes: a DAW's next chord sharing a note (its note-on before the old note-off) keeps the
        note sounding; a program changed to mono while keys are down, then the keys let go: silence */
     {
