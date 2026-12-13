@@ -112,7 +112,6 @@ static const swtd::ManLine kManual[] = {
     { 'H', "Envelopes in one picture", "" },
     { 'P', "A sound's life after you press a key: Attack (how fast it starts), Decay (how fast it falls), Sustain (the level while you hold the key), Release (how long it fades after you let go).", "" },
     { 'H', "Extras", "" },
-    { 'R', "Evolver .syx", "GLOBAL > Load: your Poly Evolver or Evolver programs come in as your own; wave dumps replace the 96 waves. Save: this sound as an edit buffer. None are included." },
     { 'R', "STUDIO", "Bottom right. Every page on one screen: the filter as a curve, the envelopes to drag, the 4 x 16 steps to draw. PANEL goes back." },
     { 'R', "Section zoom", "Switch it on in the ?, then click a section's name. Esc goes back." },
     { 'R', "Any size", "Drag the window's corner. The size is remembered." },

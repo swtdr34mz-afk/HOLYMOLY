@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- SysEx import removed: this is an instrument of its own, not an emulator of the hardware. Programs you imported before stay with your own programs <!-- no-announce -->
 
 ## 1.1.3
 - MPE now switches itself on as soon as an MPE controller plays (or sends its MPE message) - no setting needed. The MPE switch still forces it on. <!-- no-announce -->

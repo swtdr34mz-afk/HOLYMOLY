@@ -272,13 +272,6 @@ int HolyMolyProcessor::writeProgram(const juce::String &name)
     return -1;
 }
 
-bool HolyMolyProcessor::exportSyx(const juce::File &syx) const
-{
-    auto bytes = exportEvolverSyx(currentProgram());
-    syx.deleteFile();
-    return syx.replaceWithData(bytes.data(), bytes.size());
-}
-
 void HolyMolyProcessor::loadWaves()
 {
     juce::MemoryBlock mb;
@@ -318,56 +311,6 @@ void HolyMolyProcessor::saveWaves()
     auto f = programFolder().getParentDirectory().getChildFile("Waves.syx");
     f.getParentDirectory().createDirectory();
     f.replaceWithData(out.data(), out.size());
-}
-
-int HolyMolyProcessor::importSyx(const juce::File &syx)
-{
-    juce::MemoryBlock mb;
-    if (!syx.loadFileAsData(mb))
-        return -1;
-    /* waveshape dumps from an owner's Evolver: they take their places */
-    {
-        auto ws = importEvolverWaves((const uint8_t *)mb.getData(), mb.getSize());
-        importedWaves = (int)ws.size();
-        if (!ws.empty()) {
-            {
-                juce::SpinLock::ScopedLockType lock(progLock);
-                for (auto &w : ws) {
-                    userWaves.erase(std::remove_if(userWaves.begin(), userWaves.end(), [&](const WaveDump &u) { return u.number == w.number; }),
-                                    userWaves.end());
-                    userWaves.push_back(w);
-                }
-            }
-            saveWaves();
-            wavesPending.store(true);
-        }
-    }
-    auto progs = importEvolverSyx((const uint8_t *)mb.getData(), mb.getSize());
-    if (progs.empty())
-        return importedWaves > 0 ? 0 : -1;
-    auto folder = programFolder();
-    folder.createDirectory();
-    auto stem = juce::File::createLegalFileName(syx.getFileNameWithoutExtension()).substring(0, 40);
-    int n = 0;
-    juce::File first;
-    for (auto &p : progs) {
-        juce::XmlElement xml("HOLYMOLYPROGRAM");
-        programToXml(p, xml);
-        auto file = folder.getChildFile(stem + " " + juce::String(n + 1).paddedLeft('0', 3) + " " +
-                                        juce::File::createLegalFileName(juce::String(p.name)) + ".holymoly");
-        if (xml.writeTo(file)) {
-            if (!n)
-                first = file;
-            n++;
-        }
-    }
-    loadUserPrograms();
-    importedFirst = -1;
-    for (size_t i = 0; i < userFiles.size(); i++)
-        if (userFiles[i] == first)
-            importedFirst = NFACTORY + (int)i;
-    updateHostDisplay(ChangeDetails().withProgramChanged(true));
-    return n > 0 ? n : -1;
 }
 
 /* ------------------------------------------------------------------------------- the block --- */

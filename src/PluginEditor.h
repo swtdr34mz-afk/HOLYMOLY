@@ -9,7 +9,7 @@
  *
  * As on the hardware, one set of knobs edits the oscillator, LFO, mod slot, delay tap or sequence chosen with the
  * small keys beside them; MISC's SELECT picks a line and VALUE sets it. The red display shows the program's number,
- * the blue LCD its name, or what was touched and its value. A .syx file dropped on the panel brings its programs in. */
+ * the blue LCD its name, or what was touched and its value. */
 #pragma once
 #include "TipsText.h"
 #include "ManualText.h"
@@ -21,7 +21,7 @@
 
 class StudioView;
 
-class HolyMolyPanel : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
+class HolyMolyPanel : public juce::Component, private juce::Timer
 {
 public:
     static constexpr int W = 1880, H = 800;
@@ -30,8 +30,6 @@ public:
     void paint(juce::Graphics &) override;
     void paintOverChildren(juce::Graphics &) override;
 
-    bool isInterestedInFileDrag(const juce::StringArray &files) override;
-    void filesDropped(const juce::StringArray &files, int, int) override;
 
     HolyMolyProcessor &proc;
     szoom::Sharp sharp;                      /* (the section zoom: the shown section drawn sharp) */
@@ -57,8 +55,6 @@ public:
     void programMenu(juce::Rectangle<int> screen);
     void globalsMenu(juce::Rectangle<int> screen);
     void writeDialog();
-    void loadSyx();
-    void saveSyx();
     void stepProgram(int d);
 
     struct Live {
@@ -89,7 +85,6 @@ private:
     float backgroundScale = 0.0f;
     juce::Component::SafePointer<juce::AlertWindow> dialog;
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::File lastSyxFolder;
     template <class T, class... A> T *add(A &&...a);
 };
 

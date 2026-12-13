@@ -97,12 +97,6 @@ public:
         updateHostDisplay(ChangeDetails().withProgramChanged(true));
     }
     int writeProgram(const juce::String &name);
-    /* LOAD SYX: Poly Evolver / Evolver dumps (.syx) into the user's programs (one file each, in order); how many, -1: none */
-    int importSyx(const juce::File &syx);
-    /* SAVE SYX: the sound as it is now as an Evolver edit buffer dump (.syx); false: not written */
-    bool exportSyx(const juce::File &syx) const;
-    int importedFirst = -1;
-    int importedWaves = 0;                       /* (the last import: how many waveshapes it held) */
     /* an owner's Evolver waves (its waveshape dumps), kept in Documents/HOLYMOLY/Waves.syx and played in place of
        HOLYMOLY's own */
     std::vector<hm::WaveDump> userWaves;
