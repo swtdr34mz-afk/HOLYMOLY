@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.1.8
 - Fix: in HOLYMOLY mode, SYNC 2>1 now works on every copy of oscillator 1 (each copy is synced to its own copy of oscillator 2)
 
 ## 1.1.7
