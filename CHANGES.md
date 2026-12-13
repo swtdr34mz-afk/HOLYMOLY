@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.1.5
 - Fixed: old hover-tip texts could stay on screen over the panel after the tip faded out (Windows, e.g. Studio One) until the window was resized. <!-- no-announce -->
 
 ## 1.1.4
