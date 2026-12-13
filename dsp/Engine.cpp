@@ -1165,7 +1165,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                 v.cutSm[c] += (cutT[c] - v.cutSm[c]) * 0.35f;
             }
             const float res = clampf(D.kn[P_LP_RES] + M[MD_RES], 0.0f, 100.0f) * 0.01f;
-            float kRes[2] = {clampf(res + M[MD_LEFT_RES] * 0.01f, 0.0f, 1.0f), clampf(res + M[MD_RIGHT_RES] * 0.01f, 0.0f, 1.0f)};
+            float kRes[2] = {clampf(res + M[MD_LEFT_RES] * 0.01f + D.vcm[vi].reso, 0.0f, 1.0f), clampf(res + M[MD_RIGHT_RES] * 0.01f + D.vcm[vi].reso, 0.0f, 1.0f)};   /* (VCM: each voice's resonance a touch apart) */
             for (float &k : kRes)
                 /* (4-pole: gentle over the lower half, then steeply up; it sings on its own only in the last few steps, as
                     DSI's analog filters do. 2-pole: peaks, never oscillates) */
