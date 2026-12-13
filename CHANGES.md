@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.1.7
 - VCM now also sets each voice's filter resonance a touch apart, so every voice has its own fixed character for pitch, cutoff, resonance, envelope timing and level - like a real instrument, no random drift
 - Osc Slop now defaults to 0: VCM gives the analog feel, Slop stays as an option for a free-running wander. Your saved programs and projects keep their setting
 
