@@ -8,13 +8,16 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
 #include "Engine.h"
+#include "SwtdMidiLearn.h"
 #include "Presets.h"
 #include "SyxImport.h"
 #include "SwtdRemote.h"
 
-class HolyMolyProcessor : public juce::AudioProcessor
+class HolyMolyProcessor : public juce::AudioProcessor, public swtd::MidiLearnHost
 {
 public:
+    swtd::MidiLearn midiLearn;                   /* the plugin's own MIDI learn (saved with the project) */
+    swtd::MidiLearn &getMidiLearn() override { return midiLearn; }
     HolyMolyProcessor();
     ~HolyMolyProcessor() override = default;
 

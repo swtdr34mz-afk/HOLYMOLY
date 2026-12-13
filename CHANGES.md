@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- MIDI Learn in the plugin itself: right click on a control, "MIDI Learn", move a knob on your controller - works in every DAW (Ableton too) and the Standalone; "Forget MIDI" removes it; saved with the project <!-- no-announce -->
 
 ## 1.1.8
 - Fix: in HOLYMOLY mode, SYNC 2>1 now works on every copy of oscillator 1 (each copy is synced to its own copy of oscillator 2)
