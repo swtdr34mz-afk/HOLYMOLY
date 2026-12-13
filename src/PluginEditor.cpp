@@ -584,8 +584,6 @@ void Panel::globalsMenu(juce::Rectangle<int> screen)
         m.addSubMenu("VCM (each voice its own character)", v);
     }
     m.addSeparator();
-    m.addItem(10, "Load Evolver programs or waves (.syx) ...");
-    m.addItem(11, "Save this sound as an Evolver edit buffer (.syx) ...");
     m.addItem(12, "Show the HOLYMOLY folder");
     m.addSeparator();
     m.addItem(20, "Look A: cobalt and amber", true, col::theme == 5);
@@ -615,10 +613,6 @@ void Panel::globalsMenu(juce::Rectangle<int> screen)
             self->touchGlobal(q);
         } else if (r == 6)
             pr.mpeOn = !pr.mpeOn.load();
-        else if (r == 10)
-            self->loadSyx();
-        else if (r == 11)
-            self->saveSyx();
         else if (r == 12) {
             auto f = HolyMolyProcessor::programFolder().getParentDirectory();
             f.createDirectory();
@@ -656,68 +650,6 @@ void Panel::writeDialog()
                            }
                        }),
                        true);
-}
-
-void Panel::loadSyx()
-{
-    auto start = lastSyxFolder.isDirectory() ? lastSyxFolder : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
-    chooser = std::make_unique<juce::FileChooser>("Poly Evolver / Evolver programs (.syx)", start, "*.syx;*.SYX", true, false, this);
-    juce::Component::SafePointer<Panel> self(this);
-    chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [self](const juce::FileChooser &fc) {
-        if (!self)
-            return;
-        auto f = fc.getResult();
-        if (f.existsAsFile()) {
-            self->lastSyxFolder = f.getParentDirectory();
-            int n = self->proc.importSyx(f);
-            if (n > 0 && self->proc.importedFirst >= 0)
-                self->proc.setCurrentProgram(self->proc.importedFirst);
-            int w = self->proc.importedWaves;
-            self->say(n > 0 ? "Loaded " + juce::String(n) + (n == 1 ? " program" : " programs")
-                      : w > 0 ? "Loaded " + juce::String(w) + (w == 1 ? " wave" : " waves") : juce::String("Nothing to load"));
-        }
-    });
-}
-
-void Panel::saveSyx()
-{
-    auto name = juce::File::createLegalFileName(proc.programName().trim());
-    auto start = (lastSyxFolder.isDirectory() ? lastSyxFolder : juce::File::getSpecialLocation(juce::File::userDocumentsDirectory))
-                     .getChildFile((name.isEmpty() ? juce::String("HOLYMOLY") : name) + ".syx");
-    chooser = std::make_unique<juce::FileChooser>("Save the sound for an Evolver (an edit buffer dump)", start, "*.syx;*.SYX", true, false, this);
-    juce::Component::SafePointer<Panel> self(this);
-    chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
-                         [self](const juce::FileChooser &fc) {
-                             if (!self)
-                                 return;
-                             auto f = fc.getResult();
-                             if (f == juce::File())
-                                 return;
-                             if (!f.hasFileExtension(".syx"))
-                                 f = f.withFileExtension(".syx");
-                             self->say(self->proc.exportSyx(f) ? "Saved as .syx" : "Could not save it");
-                         });
-}
-
-bool Panel::isInterestedInFileDrag(const juce::StringArray &files)
-{
-    for (auto &f : files)
-        if (f.endsWithIgnoreCase(".syx"))
-            return true;
-    return false;
-}
-void Panel::filesDropped(const juce::StringArray &files, int, int)
-{
-    int total = 0;
-    for (auto &f : files)
-        if (f.endsWithIgnoreCase(".syx"))
-        {
-            total += juce::jmax(0, proc.importSyx(juce::File(f)));
-            total += proc.importedWaves;
-        }
-    if (total > 0 && proc.importedFirst >= 0)
-        proc.setCurrentProgram(proc.importedFirst);
-    say(total > 0 ? "Loaded " + juce::String(total) + " programs/waves" : juce::String("Nothing to load"));
 }
 
 /* ------------------------------------------------------------------------------- the build --- */
