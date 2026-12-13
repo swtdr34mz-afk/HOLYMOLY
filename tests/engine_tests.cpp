@@ -343,6 +343,38 @@ int main()
         for (size_t i = 0; i < cents.size(); i++) { lo = std::min(lo, cents[i]); hi = std::max(hi, cents[i]); }
         CHECK(cents.size() > 20 && hi - lo < 0.6, "VCM drifts: %.2f cents over 2.5 s", hi - lo);
     }
+    /* ---- HOLYMOLY mode with SYNC 2>1 (a report: the copies of oscillator 1 ignored the sync): only oscillator 1
+       heard, set a fifth above 2 and synced; with no detune the copies must sound exactly like oscillator 1 alone
+       (the same synced wave, louder) - unsynced copies would make a different wave */
+    {
+        auto run = [&](int uni) {
+            Engine e;
+            e.prepare(sr);
+            e.setVoices(8);
+            Program p;
+            programInit(p);
+            p.p[P_SYNC] = 1;
+            p.p[oscP(0, OSC_FREQ)] = p.p[oscP(1, OSC_FREQ)] + 7;
+            p.p[oscP(0, OSC_LEVEL)] = 60;
+            for (int o = 1; o < NOSC; o++) p.p[oscP(o, OSC_LEVEL)] = 0;
+            p.p[P_SLOP] = 0;
+            p.p[P_DEMON] = 1;
+            p.p[P_DM_UNISON] = (int16_t)uni;
+            p.p[P_DM_DETUNE] = 0;
+            p.p[P_DM_DRIFT] = 0;
+            p.p[P_DM_SPREAD] = 0;
+            p.p[P_DM_DRIVE] = 0;
+            p.p[P_DM_SHAPER] = 0;
+            e.setProgram(p);
+            e.noteOn(45, 1.0f);
+            return play(e, (int)sr);
+        };
+        auto a = run(1), b = run(4);
+        double ab = 0, aa = 0, bb = 0;
+        for (size_t i = a.L.size() / 2; i < a.L.size(); i++) { ab += a.L[i] * b.L[i]; aa += a.L[i] * a.L[i]; bb += b.L[i] * b.L[i]; }
+        double corr = ab / std::sqrt(std::max(1e-12, aa * bb));
+        CHECK(corr > 0.98, "HOLYMOLY mode: the copies of oscillator 1 ignore SYNC 2>1 (wave match %.3f)", corr);
+    }
     /* ---- hanging and cut notes: a DAW's next chord sharing a note (its note-on before the old note-off) keeps the
        note sounding; a program changed to mono while keys are down, then the keys let go: silence */
     {

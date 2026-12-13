@@ -1377,17 +1377,21 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                     v.ph[0] = p1;
                     v.lastO1 = o1;
                     v.lastO2 = o2;
-                    if (uni > 1) {   /* (HOLYMOLY mode: the copies, no sync on them) */
+                    if (uni > 1) {   /* (HOLYMOLY mode: the copies - each copy of 1 synced to its own copy of 2, as the
+                                        original pair is) */
                         float s1 = o1, s2 = o2;
                         for (int j = 1; j < uni; j++) {
-                            float q1 = v.uph[0][j] + uInc[0][j];
-                            if (q1 >= 1.0f) q1 -= 1.0f;
-                            v.uph[0][j] = q1;
-                            s1 += shape(sh1, q1, uInc[0][j], pw1, true);
                             float q2 = v.uph[1][j] + uInc[1][j];
-                            if (q2 >= 1.0f) q2 -= 1.0f;
+                            bool w2 = q2 >= 1.0f;
+                            if (w2) q2 -= 1.0f;
                             v.uph[1][j] = q2;
                             s2 += shape(sh2, q2, uInc[1][j], pw2, true);
+                            float q1 = v.uph[0][j] + uInc[0][j];
+                            if (q1 >= 1.0f) q1 -= 1.0f;
+                            if (sync && w2)
+                                q1 = wrap01(q2 / uInc[1][j] * uInc[0][j]);
+                            v.uph[0][j] = q1;
+                            s1 += shape(sh1, q1, uInc[0][j], pw1, !sync);
                         }
                         o1 = s1 * uW;
                         o2 = s2 * uW;
