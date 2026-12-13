@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fix: in HOLYMOLY mode, SYNC 2>1 now works on every copy of oscillator 1 (each copy is synced to its own copy of oscillator 2)
 
 ## 1.1.7
 - VCM now also sets each voice's filter resonance a touch apart, so every voice has its own fixed character for pitch, cutoff, resonance, envelope timing and level - like a real instrument, no random drift
