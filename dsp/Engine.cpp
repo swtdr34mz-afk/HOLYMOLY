@@ -324,6 +324,8 @@ struct Engine::Impl {
     bool seqGate = false, seqTrig = false, onceRunning = false;
     double gateOffAt = 0.0;
     float stepSeconds = 0.125f;
+    float clockMod = 0.0f;                     /* (LFOs and mod slots on Seq Clock, from the newest voice: used next block) */
+    uint32_t clockModAge = 0;
     double tapLast = -1.0;
     std::vector<double> taps;
     float tapBpm = 0.0f;
@@ -774,6 +776,12 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
     for (int s = 0; s < NSEQ; s++)
         if (P[P_SEQ1_DEST + s] == MD_SEQCLOCK)
             clockMul = clampf(D.seqVal[s] > 0.0f ? D.seqVal[s] / 40.0f : 0.25f, 0.125f, 8.0f);
+    /* LFOs, the mod slots, the envelope 3 or a controller on Seq Clock (as on the original): +100 twice as fast,
+       -100 half as fast; taken from the newest voice that sounds */
+    if (D.clockMod != 0.0f)
+        clockMul = clampf(clockMul * std::exp2(-clampf(D.clockMod, -300.0f, 300.0f) / 100.0f), 0.125f, 8.0f);
+    D.clockMod = 0.0f;
+    D.clockModAge = 0;
     const float stepsPerSec = clampf(bpm / clockMul, 30.0f, 250.0f) / 60.0f * DIV_STEPS[div];
     D.stepSeconds = 1.0f / stepsPerSec;
     bpmCur = bpm;
@@ -1073,6 +1081,10 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                 if (P[fixP(f, FIX_AMT)] != 0)
                     add(P[fixP(f, FIX_DST)], fixedSrc[f] * (float)P[fixP(f, FIX_AMT)]);
             const float *M = v.dst;
+            if (v.age >= D.clockModAge) {
+                D.clockModAge = v.age;
+                D.clockMod = M[MD_SEQCLOCK];
+            }
 
             /* ---- the pitches (glide each), the levels, the shapes */
             const float bendSemi = D.bendV * pwRange + v.mbend * 48.0f;
