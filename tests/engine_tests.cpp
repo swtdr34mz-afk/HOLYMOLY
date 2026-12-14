@@ -493,6 +493,45 @@ int main()
         e.seqRun(false);
         CHECK(e.seqStep(0) == -1, "stopped, but a step still shown");
     }
+    /* ---- Seq Clock as a destination of the mod slots and the LFOs (as on the original): +99 about twice as fast,
+       -99 about half as fast, nothing on it the plain tempo */
+    {
+        auto steps = [&](int amt, bool lfo) {
+            Engine e;
+            e.prepare(sr);
+            Program p;
+            programInit(p);
+            p.p[P_TRIGGER] = TR_SEQ_KEY;
+            p.p[P_SEQ1_DEST] = MD_OALL_FREQ;
+            for (int s = 0; s < 4; s++) p.p[stepP(0, s)] = (int16_t)(s * 24);
+            p.p[stepP(0, 4)] = STEP_RESET;
+            if (lfo) {
+                p.p[lfoP(0, LFO_FREQ)] = 0;
+                p.p[lfoP(0, LFO_SHAPE)] = 3;     /* (square: a steady +amt for the first half of its cycle) */
+                p.p[lfoP(0, LFO_AMT)] = (int16_t)amt;
+                p.p[lfoP(0, LFO_DEST)] = MD_SEQCLOCK;
+            } else if (amt != 0) {
+                p.p[modP(0, MOD_SRC)] = MS_VELOCITY;
+                p.p[modP(0, MOD_AMT)] = (int16_t)amt;
+                p.p[modP(0, MOD_DST)] = MD_SEQCLOCK;
+            }
+            e.setProgram(p);
+            e.noteOn(60, 1.0f);
+            e.seqRun(true);
+            int changes = 0, last = -1;
+            for (int b = 0; b < 48000 / 256; b++) {
+                float L[256], R[256];
+                e.render(nullptr, nullptr, L, R, 256);
+                if (e.seqStep(0) != last) { changes++; last = e.seqStep(0); }
+            }
+            return changes;
+        };
+        int plain = steps(0, false), fast = steps(99, false), slow = steps(-99, false), lfo = steps(100, true);
+        CHECK(plain >= 7 && plain <= 10, "Seq Clock: plain tempo %d steps a second", plain);
+        CHECK(fast >= 13 && fast <= 18, "Seq Clock from a mod slot, +99: %d steps a second (about 16 expected)", fast);
+        CHECK(slow >= 3 && slow <= 6, "Seq Clock from a mod slot, -99: %d steps a second (about 4 expected)", slow);
+        CHECK(lfo >= 13, "Seq Clock from LFO 1: %d steps a second (faster expected)", lfo);
+    }
     /* ---- the sequencer's modulation reaches every voice played (poly, keys trigger), not only voice 1 */
     {
         auto level = [&](int notes) {
