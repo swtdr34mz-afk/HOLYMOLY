@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.1.12
 - New: LFOs, the mod slots, envelope 3 and the controllers can now drive Seq Clock too (before only the sequencer lanes could): +100 makes the sequencer twice as fast, -100 half as fast - for swinging, speeding up or stumbling sequences
 
 ## 1.1.11
