@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- New: a small Ko-fi button beside the ? (and "Support me on Ko-fi" in its menu). <!-- no-announce -->
+- New: the Mac app has its own icon. <!-- no-announce -->
+- Fix: built with JUCE 8.0.15 (window under Wine). <!-- no-announce -->
 
 ## 1.1.12
 - New: LFOs, the mod slots, envelope 3 and the controllers can now drive Seq Clock too (before only the sequencer lanes could): +100 makes the sequencer twice as fast, -100 half as fast - for swinging, speeding up or stumbling sequences
