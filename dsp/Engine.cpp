@@ -1115,7 +1115,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                 } else {
                     v.slop[o] = v.slopV[o] = v.slopT[o] = 0.0f;
                 }
-                float semi = v.pitch[o] + bendSemi + v.slop[o] * 0.01f + D.vcm[vi].cents * 0.01f + v.uni * (o & 1 ? -1.0f : 1.0f) + tuneSemis
+                float semi = v.pitch[o] + bendSemi + v.slop[o] * 0.01f + swtd_vcm_cents(&D.vcm[vi], v.pitch[o]) * 0.01f + v.uni * (o & 1 ? -1.0f : 1.0f) + tuneSemis
                              + 0.5f * (M[MD_O1_FREQ + o] + M[MD_OALL_FREQ]);
                 hz[o] = clampf(hzOf(semi), 1.0f, srOS * 0.45f);
                 lev[o] = clampf(D.kn[oscP(o, OSC_LEVEL)] + M[MD_O1_LEV + o] + M[MD_OALL_LEV], 0.0f, 100.0f) * 0.01f;
