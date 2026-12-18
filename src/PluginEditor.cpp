@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (HOLYMOLY) */
 #include "PluginEditor.h"
+#include "SwtdGesture.h"
 #include "SwtdMidiLearn.h"
 #include <cstdlib>
 #include "StudioView.h"
@@ -100,7 +101,7 @@ public:
                 startV = ip->get();
             else
                 startV = (int)std::lround(p->getValue() * 1000.0f);
-            p->beginChangeGesture();
+            swtd::gestureBegin(p);
             if (onTouch)
                 onTouch(p);
         }
@@ -141,11 +142,11 @@ public:
             return;
         }
         if (auto *p = target ? target() : nullptr)
-            p->endChangeGesture();
+            swtd::gestureEnd(p);
     }
     void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w) override
     {
-        int d = w.deltaY > 0 ? 1 : w.deltaY < 0 ? -1 : 0;
+        int d = swtd::wheelSteps(this, w);
         auto *p = target ? target() : nullptr;
         if (d == 0)
             return;
@@ -156,23 +157,22 @@ public:
         }
         if (onTouch)
             onTouch(p);
-        p->beginChangeGesture();
         if (auto *ip = dynamic_cast<juce::AudioParameterInt *>(p)) {
             int range = ip->getRange().getLength();
             int step = range > 200 ? 2 : 1;
             p->setValueNotifyingHost(p->convertTo0to1((float)juce::jlimit(ip->getRange().getStart(), ip->getRange().getEnd(), ip->get() + d * step)));
         } else
             p->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, p->getValue() + 0.01f * (float)d));
-        p->endChangeGesture();
+        swtd::gestureTouch(this, p);
     }
     void mouseDoubleClick(const juce::MouseEvent &e) override
     {
         if (e.mods.isPopupMenu())
             return;
         if (auto *p = target ? target() : nullptr) {
-            p->beginChangeGesture();
+            swtd::gestureBegin(p);
             p->setValueNotifyingHost(p->getDefaultValue());
-            p->endChangeGesture();
+            swtd::gestureEnd(p);
         }
     }
 
@@ -356,7 +356,7 @@ public:
     }
     void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w) override
     {
-        int d = w.deltaY > 0 ? 1 : w.deltaY < 0 ? -1 : 0;
+        int d = swtd::wheelSteps(this, w);
         if (d && onWheel)
             onWheel(d);
     }
@@ -425,7 +425,7 @@ public:
     }
     void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w) override
     {
-        int d = w.deltaY > 0 ? 1 : w.deltaY < 0 ? -1 : 0;
+        int d = swtd::wheelSteps(this, w);
         if (d && onWheel)
             onWheel(d);
     }
@@ -599,15 +599,15 @@ void Panel::globalsMenu(juce::Rectangle<int> screen)
                 self->onStudio();
         } else if (r == 5) {
             auto *q = glob("host_sync");
-            q->beginChangeGesture();
+            swtd::gestureBegin(q);
             q->setValueNotifyingHost(q->getValue() > 0.5f ? 0.0f : 1.0f);
-            q->endChangeGesture();
+            swtd::gestureEnd(q);
             self->touchGlobal(q);
         } else if (r == 7 || (r >= 30 && r <= 35)) {
             auto *q = glob(r == 7 ? "finish" : "vcm");
-            q->beginChangeGesture();
+            swtd::gestureBegin(q);
             q->setValueNotifyingHost(r == 7 ? (q->getValue() > 0.5f ? 0.0f : 1.0f) : q->convertTo0to1((float)((r - 30) * 20)));
-            q->endChangeGesture();
+            swtd::gestureEnd(q);
             self->touchGlobal(q);
         } else if (r == 6)
             pr.mpeOn = !pr.mpeOn.load();
@@ -695,9 +695,9 @@ void Panel::build()
         leds({87, 186, 120, 12}, 5, [tr](int i) { return (int)std::lround(tr->convertFrom0to1(tr->getValue())) == i - 2 ? 1.0f : 0.0f; }, {}, true);
         auto stepT = [this, tr](int d) {
             int v = juce::jlimit(-2, 2, (int)std::lround(tr->convertFrom0to1(tr->getValue())) + d);
-            tr->beginChangeGesture();
+            swtd::gestureBegin(tr);
             tr->setValueNotifyingHost(tr->convertTo0to1((float)v));
-            tr->endChangeGesture();
+            swtd::gestureEnd(tr);
             touchGlobal(tr);
         };
         button(113, 222, [stepT] { stepT(-1); }, [] { return false; }, "DOWN")->param = [tr] { return tr; };
@@ -833,7 +833,7 @@ void Panel::build()
         knob(90, C3, P_BPM);
         button(172, C3 - 16, [this] { proc.command(HolyMolyProcessor::C_TAP); }, [this] { return proc.beatLed.load(); }, "TAP TEMPO");
         auto *run = glob("seq_run");
-        button(146, C3 + 40, [run] { run->beginChangeGesture(); run->setValueNotifyingHost(run->getValue() > 0.5f ? 0.0f : 1.0f); run->endChangeGesture(); },
+        button(146, C3 + 40, [run] { swtd::gestureBegin(run); run->setValueNotifyingHost(run->getValue() > 0.5f ? 0.0f : 1.0f); swtd::gestureEnd(run); },
                [run] { return run->getValue() > 0.5f; }, "START/STOP")->param = [run] { return run; };
         button(212, C3 + 40, [this] { proc.command(HolyMolyProcessor::C_SEQ_RESET); }, [] { return false; }, "RESET");
         for (int i = 0; i < NSEQ; i++)
@@ -861,12 +861,12 @@ void Panel::build()
     {
         leds({1446, 572, 352, 14}, MAXV, [this](int v) { return juce::jmin(1.0f, proc.voiceLevel[v].load() * 3.0f); }, {}, true);
         auto *vc = glob("voices");
-        button(1474, 652, [this, vc] { int v = ((int)std::lround(vc->getValue() * 2.0f) + 1) % 3; vc->beginChangeGesture(); vc->setValueNotifyingHost((float)v / 2.0f); vc->endChangeGesture(); touchGlobal(vc); },
+        button(1474, 652, [this, vc] { int v = ((int)std::lround(vc->getValue() * 2.0f) + 1) % 3; swtd::gestureBegin(vc); vc->setValueNotifyingHost((float)v / 2.0f); swtd::gestureEnd(vc); touchGlobal(vc); },
                [] { return false; }, "VOICES")->param = [vc] { return vc; };
         leds({1500, 627, 12, 50}, 3, [vc](int i) { return (int)std::lround(vc->getValue() * 2.0f) == i ? 1.0f : 0.0f; },
-             [this, vc](int i) { vc->beginChangeGesture(); vc->setValueNotifyingHost((float)i / 2.0f); vc->endChangeGesture(); touchGlobal(vc); });
+             [this, vc](int i) { swtd::gestureBegin(vc); vc->setValueNotifyingHost((float)i / 2.0f); swtd::gestureEnd(vc); touchGlobal(vc); });
         auto *hs = glob("host_sync");
-        button(1566, 652, [this, hs] { hs->beginChangeGesture(); hs->setValueNotifyingHost(hs->getValue() > 0.5f ? 0.0f : 1.0f); hs->endChangeGesture(); touchGlobal(hs); },
+        button(1566, 652, [this, hs] { swtd::gestureBegin(hs); hs->setValueNotifyingHost(hs->getValue() > 0.5f ? 0.0f : 1.0f); swtd::gestureEnd(hs); touchGlobal(hs); },
                [hs] { return hs->getValue() > 0.5f; }, "HOST SYNC")->param = [hs] { return hs; };
         /* PHONE: the phone remote's QR code (lit while the remote is on); the ? beside it */
         /* HOLYMOLY mode: on / off (red when on), and its page */
