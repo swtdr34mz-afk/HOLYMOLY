@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.3
 - The window opens again at once: the drawn panel is kept while the plugin is loaded instead of being drawn anew every time
 
 ## 1.2
