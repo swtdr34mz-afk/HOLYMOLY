@@ -12,6 +12,7 @@
 #include "Presets.h"
 #include "SyxImport.h"
 #include "SwtdRemote.h"
+#include "ui/Look.h"
 
 class HolyMolyProcessor : public juce::AudioProcessor, public swtd::MidiLearnHost
 {
@@ -111,6 +112,9 @@ public:
     void setCompare(bool on);
     bool edited() const;                         /* the sound no longer the stored program's */
 
+    /* the drawn panel (knobs, keys, the whole picture) kept while the plugin is loaded, not only while a window is
+       open: closing and opening the editor draws nothing again (freed with the last instance, on the message thread) */
+    juce::SharedResourcePointer<rvui::UiResources> keptUi;
 private:
     hm::Engine engine;
     juce::RangedAudioParameter *params[hm::NPARAM] = {};

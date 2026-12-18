@@ -154,6 +154,7 @@ V3 chrome(V3 n, float ax, float ay)
 /* plain pointers, freed with the last window (never function statics: the host may unload the DLL under its loader lock) */
 struct Store {
     std::map<juce::int64, juce::Image> knobs, buttons;
+    std::map<juce::String, juce::Image> faces;   /* the panel's whole picture, per look, light and size */
 };
 Store *store = nullptr;
 Store &get() { if (store == nullptr) store = new Store(); return *store; }
@@ -161,6 +162,19 @@ Store &get() { if (store == nullptr) store = new Store(); return *store; }
 } // namespace
 
 void releaseRendered() { delete store; store = nullptr; }
+
+juce::Image keptFace(const juce::String &key)
+{
+    auto &f = get().faces;
+    auto it = f.find(key);
+    return it == f.end() ? juce::Image() : it->second;
+}
+void keepFace(const juce::String &key, const juce::Image &img)
+{
+    auto &f = get().faces;
+    if (f.size() >= 4) f.clear();   /* (a few sizes at most: a window dragged bigger leaves no pile behind) */
+    f[key] = img;
+}
 
 /* ------------------------------------------------------------------------------------ the light --- */
 static Light current;

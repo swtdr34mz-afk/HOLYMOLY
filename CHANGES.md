@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- The window opens again at once: the drawn panel is kept while the plugin is loaded instead of being drawn anew every time
 
 ## 1.2
 - Windows: no longer needs the Visual C++ runtime installed – fixes the plugin not showing up in some DAWs (e.g. Ableton Live on Windows 10). <!-- no-announce -->

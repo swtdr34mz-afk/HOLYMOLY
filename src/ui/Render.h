@@ -11,7 +11,10 @@ namespace rvart {
 
 enum Tone { WHITE, CYAN, DARK, BLACK };
 
-void releaseRendered();                   /* (the rendered parts, freed with the last window) */
+void releaseRendered();
+/* the panel's picture kept between windows (closing and opening the editor draws nothing again) */
+juce::Image keptFace(const juce::String &key);
+void keepFace(const juce::String &key, const juce::Image &img);                   /* (the rendered parts, freed with the last window) */
 void lampFalloff(juce::Graphics &g, juce::Rectangle<float> r);
 void lampReflection(juce::Graphics &g, juce::Rectangle<float> r, float px);
 void panelEdge(juce::Graphics &g, juce::Rectangle<float> r);
