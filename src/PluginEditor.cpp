@@ -1158,10 +1158,18 @@ void Panel::paint(juce::Graphics &g)
     float full = sharp.full(sc);
     if (sharp.remake(background, backgroundScale, full)) {
         backgroundScale = full;
-        background = juce::Image(juce::Image::RGB, juce::jmax(1, (int)std::ceil(W * full)), juce::jmax(1, (int)std::ceil(H * full)), true);
-        juce::Graphics bg(background);
-        bg.addTransform(juce::AffineTransform::scale(full));
-        paintBackground(bg, full);
+        const auto &L = rvart::light();
+        const juce::String key = juce::String(col::theme) + "/" + juce::String(full, 3) + "/" + (rvart::isHQ() ? "hq" : "sq") + "/"
+            + juce::String(L.u, 3) + "," + juce::String(L.v, 3) + "," + juce::String(L.warm, 3) + "," + juce::String(L.hard, 3)
+            + "," + juce::String(L.room, 3) + "," + juce::String(L.vignette, 3);
+        background = rvart::keptFace(key);
+        if (background.isNull()) {
+            background = juce::Image(juce::Image::RGB, juce::jmax(1, (int)std::ceil(W * full)), juce::jmax(1, (int)std::ceil(H * full)), true);
+            juce::Graphics bg(background);
+            bg.addTransform(juce::AffineTransform::scale(full));
+            paintBackground(bg, full);
+            rvart::keepFace(key, background);
+        }
     }
     g.drawImage(background, getLocalBounds().toFloat(), juce::RectanglePlacement::stretchToFit);
     sharp.draw(g, sc, backgroundScale, [this](juce::Graphics &zg, float d) { paintBackground(zg, d); });
