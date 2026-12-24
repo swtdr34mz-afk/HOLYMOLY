@@ -10,6 +10,7 @@
 #include "PatchFolderIO.h"
 #include "WindowSize.h"
 #include "ui/Render.h"
+#include "../common/SwtdPicture.h"
 
 using namespace rvui;
 using namespace hm;
@@ -58,7 +59,7 @@ public:
         const float ps = juce::jlimit(1.0f, 4.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
         if (!wearImg.isValid() || std::abs(ps - wearScale) > 0.05f) {
             wearScale = ps;
-            wearImg = juce::Image(juce::Image::ARGB, juce::jmax(1, (int)std::ceil(cap.getWidth() * ps)), juce::jmax(1, (int)std::ceil(cap.getHeight() * ps)), true);
+            wearImg = swtd::picture(juce::Image::ARGB, juce::jmax(1, (int)std::ceil(cap.getWidth() * ps)), juce::jmax(1, (int)std::ceil(cap.getHeight() * ps)), true);
             juce::Graphics wg(wearImg);
             wg.addTransform(juce::AffineTransform::scale(ps));
             drawKnobWear(wg, cap.withPosition(0.0f, 0.0f), 1 + getX() * 13 + getY() * 7);
@@ -1164,7 +1165,7 @@ void Panel::paint(juce::Graphics &g)
             + "," + juce::String(L.room, 3) + "," + juce::String(L.vignette, 3);
         background = rvart::keptFace(key);
         if (background.isNull()) {
-            background = juce::Image(juce::Image::RGB, juce::jmax(1, (int)std::ceil(W * full)), juce::jmax(1, (int)std::ceil(H * full)), true);
+            background = swtd::picture(juce::Image::RGB, juce::jmax(1, (int)std::ceil(W * full)), juce::jmax(1, (int)std::ceil(H * full)), true);
             juce::Graphics bg(background);
             bg.addTransform(juce::AffineTransform::scale(full));
             paintBackground(bg, full);

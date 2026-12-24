@@ -18,6 +18,7 @@
 #include "ui/Render.h"
 #include "SectionZoom.h"
 #include "SwtdWelcome.h"
+#include "../common/SwtdPicture.h"
 
 class StudioView;
 
@@ -111,5 +112,6 @@ private:
     std::unique_ptr<juce::Component> demon;      /* HOLYMOLY mode's page, over either view */
     void showDemon(bool on);
     std::unique_ptr<welcome::Card> welcomeCard;   /* the first start of a new player (SwtdWelcome.h) */
+    swtd::SoftWindow softWindow{*this};          /* Windows: drawn in software (SwtdPicture.h) */
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HolyMolyEditor)
 };
