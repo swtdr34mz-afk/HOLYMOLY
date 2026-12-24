@@ -50,8 +50,17 @@ public:
     void setTune(int coarse, int fineCents) { tuneSemis = (float)coarse + (float)fineCents * 0.01f; }
     void noteOn(int note, float vel);            /* vel 0..1 */
     void noteOff(int note);
-    /* MPE: channels 2..16 the notes' own (bend 48 semitones, pressure, slide on CC 74: the cutoff around its knob) */
+    /* MPE: channels 2..16 the notes' own (bend 48 semitones, pressure, slide on CC 74 on the cutoff) */
     void setMpe(bool on) { mpe = on; }
+    /* how the slide moves the cutoff: SLIDE_AROUND = around the knob (64 = the knob, the old way), SLIDE_UP = up from the
+       knob only (0 = the knob: a controller whose slide rests at 0, like the Osmose, no longer shuts the filter),
+       SLIDE_OFF; amt 0..1 the depth (1 = 40 semitones at the end) */
+    enum { SLIDE_AROUND, SLIDE_UP, SLIDE_OFF };
+    void setSlide(int mode, float amt) { slideMode = mode; slideAmt = amt < 0 ? 0 : amt > 1 ? 1 : amt; }
+    float slideSemis(float raw) const   /* (raw 0..1, as CC 74 came) */
+    {
+        return slideMode == SLIDE_AROUND ? (raw - 0.5f) * 80.0f * slideAmt : slideMode == SLIDE_UP ? raw * 40.0f * slideAmt : 0.0f;
+    }
     void noteChannel(int ch) { noteCh = ch >= 0 && ch <= 16 ? ch : 0; }
     void mpeBend(int ch, float v);
     void mpePressure(int ch, float v);
@@ -88,6 +97,8 @@ private:
     int nVoices = 4;
     float sr = 44100.0f, tuneSemis = 0.0f;
     bool mpe = false;
+    int slideMode = SLIDE_AROUND;
+    float slideAmt = 1.0f;
     int noteCh = 0;
     bool running = false, beatLit = false, clipLit = false;
     int stepNow[NSEQ] = {-1, -1, -1, -1};

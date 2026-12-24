@@ -734,6 +734,54 @@ int main()
         double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         std::printf("16 voices, 1 s of sound: %.0f ms (%.1f %% of one core)\n", ms, ms / 10.0);
     }
+    /* ---- MPE slide (a controller whose slide rests at 0, like the Osmose): UP ONLY never takes the cutoff under its
+       knob and does not jump when the slide comes in at 0; it only opens. AROUND KNOB keeps the old way (64 = the knob) */
+    {
+        auto run = [&](int mode, int ccFrom, bool sweep) {
+            Engine e;
+            e.prepare(sr);
+            Program p;
+            programInit(p);
+            p.p[P_LP_FREQ] = 80;                     /* (a half-open filter: up and down both hearable) */
+            p.p[P_LP_ENV] = 0;                       /* (no filter envelope: the brightness is the knob plus the slide) */
+            e.setProgram(p);
+            e.setMpe(true);
+            e.setSlide(mode, 1.0f);
+            e.noteChannel(2);
+            e.noteOn(48, 0.8f);
+            std::vector<float> out;
+            for (int b = 0; b < 160; b++) {
+                if (ccFrom >= 0 && b >= 20) {
+                    int cc = sweep ? std::min(127, ccFrom + (b - 20)) : ccFrom;
+                    e.mpeSlide(2, (float)cc / 127.0f);
+                }
+                auto r = play(e, 256);
+                out.insert(out.end(), r.L.begin(), r.L.end());
+            }
+            return out;
+        };
+        auto bright = [](const std::vector<float> &x, size_t a, size_t b) {   /* (how much top: the slope's RMS) */
+            double s = 0.0;
+            for (size_t i = a + 1; i < b; i++) s += (double)(x[i] - x[i - 1]) * (x[i] - x[i - 1]);
+            return (float)std::sqrt(s / (double)(b - a));
+        };
+        auto none = run(Engine::SLIDE_UP, -1, false), atZero = run(Engine::SLIDE_UP, 0, false);
+        float d = 0.0f;
+        for (size_t i = 0; i < none.size(); i++) d = std::max(d, std::fabs(none[i] - atZero[i]));
+        CHECK(d < 1e-4f, "MPE slide UP ONLY: the slide at 0 changed the sound (by %.5f): the knob must stay", d);
+        auto up = run(Engine::SLIDE_UP, 0, true);
+        float base = bright(none, 20 * 256, 40 * 256), lo = 1e9f, hi = 0.0f;
+        for (int b = 21; b < 150; b++) { float br = bright(up, (size_t)b * 256, (size_t)(b + 1) * 256); lo = std::min(lo, br); hi = std::max(hi, br); }
+        CHECK(lo > base * 0.9f, "MPE slide UP ONLY: the cutoff fell under its knob (%.4f, the knob %.4f)", lo, base);
+        CHECK(hi > base * 1.5f, "MPE slide UP ONLY: pressing on did not open the filter (%.4f, the knob %.4f)", hi, base);
+        auto old0 = run(Engine::SLIDE_AROUND, 0, false), old64 = run(Engine::SLIDE_AROUND, 64, false);
+        CHECK(bright(old0, 40 * 256, 60 * 256) < base * 0.7f, "MPE slide AROUND KNOB: 0 no longer closes (old projects changed)");
+        CHECK(std::fabs(bright(old64, 40 * 256, 60 * 256) - base) < base * 0.1f, "MPE slide AROUND KNOB: 64 is not the knob");
+        auto off = run(Engine::SLIDE_OFF, 127, false);
+        d = 0.0f;
+        for (size_t i = 0; i < none.size(); i++) d = std::max(d, std::fabs(none[i] - off[i]));
+        CHECK(d < 1e-4f, "MPE slide OFF still moves the cutoff (by %.5f)", d);
+    }
     std::printf(fails ? "%d FAILED\n" : "all tests passed\n", fails);
     return fails ? 1 : 0;
 }

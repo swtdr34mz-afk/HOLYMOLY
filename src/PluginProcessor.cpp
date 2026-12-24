@@ -365,6 +365,7 @@ void HolyMolyProcessor::handleMidi(const juce::MidiMessage &m)
         } else if (ch >= 2 && m.isNoteOff() && mpeHeld[ch] > 0) mpeHeld[ch]--;
     }
     engine.setMpe(mpeOn.load());
+    engine.setSlide(mpeSlide.load(), mpeSlideAmt.load());
     if (m.isNoteOn()) {
         int n = juce::jlimit(0, 127, m.getNoteNumber() + 12 * transpose);
         if (!held[n]) {
@@ -588,6 +589,8 @@ void HolyMolyProcessor::getStateInformation(juce::MemoryBlock &destData)
     state.setProperty("uiScale", (double)uiScale.load(), nullptr);
     state.setProperty("uiScaleSet", uiScaleSet.load(), nullptr);
     state.setProperty("mpe", mpeOn.load(), nullptr);
+    state.setProperty("mpeSlide", mpeSlide.load(), nullptr);
+    state.setProperty("mpeSlideAmt", (double)mpeSlideAmt.load(), nullptr);
     state.setProperty("uiView", uiView.load(), nullptr);
     midiLearn.save(state, *this);
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
@@ -623,6 +626,10 @@ void HolyMolyProcessor::setStateInformation(const void *data, int sizeInBytes)
     uiScale = (float)(double)state.getProperty("uiScale", 0.9);
     uiScaleSet = (bool)state.getProperty("uiScaleSet", false);
     mpeOn = (bool)state.getProperty("mpe", false);
+    mpeSlide = juce::jlimit(0, 2, (int)state.getProperty("mpeSlide", 0));          /* (a project from before: around the knob, as it was) */
+    mpeSlideAmt = (float)juce::jlimit(0.0, 1.0, (double)state.getProperty("mpeSlideAmt", 1.0));
+    state.removeProperty("mpeSlide", nullptr);
+    state.removeProperty("mpeSlideAmt", nullptr);
     uiView = (int)state.getProperty("uiView", 0);
     midiLearn.load(state, *this);
     apvts.replaceState(state);

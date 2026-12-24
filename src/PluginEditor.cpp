@@ -574,6 +574,19 @@ void Panel::globalsMenu(juce::Rectangle<int> screen)
     m.addSectionHeader("GLOBAL");
     m.addItem(5, "Clock follows the host (HOST SYNC)", true, glob("host_sync")->getValue() > 0.5f);
     m.addItem(6, "MPE (each note its own bend, pressure, slide)", true, proc.mpeOn.load());
+    {
+        juce::PopupMenu s;
+        const int mode = proc.mpeSlide.load();
+        s.addItem(40, "UP ONLY (rest = the knob, pressing opens)", true, mode == 1);
+        s.addItem(41, "AROUND KNOB (middle = the knob)", true, mode == 0);
+        s.addItem(42, "OFF", true, mode == 2);
+        s.addSeparator();
+        s.addSectionHeader("DEPTH");
+        const float amt = proc.mpeSlideAmt.load();
+        for (int k = 1; k <= 4; k++)
+            s.addItem(44 + k, juce::String(k * 25) + " %", mode != 2, std::abs(amt - (float)k * 0.25f) < 0.01f);
+        m.addSubMenu("MPE SLIDE (CC 74 on the cutoff)", s, proc.mpeOn.load());
+    }
     m.addItem(7, "FINISH (the console at the end: EQ, exciter)", true, glob("finish")->getValue() > 0.5f);
     {
         juce::PopupMenu v;
@@ -612,6 +625,10 @@ void Panel::globalsMenu(juce::Rectangle<int> screen)
             self->touchGlobal(q);
         } else if (r == 6)
             pr.mpeOn = !pr.mpeOn.load();
+        else if (r >= 40 && r <= 42)
+            pr.mpeSlide = r == 40 ? 1 : r == 41 ? 0 : 2;
+        else if (r >= 45 && r <= 48)
+            pr.mpeSlideAmt = (float)(r - 44) * 0.25f;
         else if (r == 12) {
             auto f = HolyMolyProcessor::programFolder().getParentDirectory();
             f.createDirectory();

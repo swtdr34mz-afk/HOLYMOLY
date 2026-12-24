@@ -482,7 +482,7 @@ void Engine::noteOn(int note, float vel)
         v.ch = noteCh;
         v.mbend = noteCh >= 2 && mpe ? d->chBend[noteCh] : 0.0f;
         v.mpress = 0.0f;
-        v.mslide = 0.0f;
+        v.mslide = slideMode == SLIDE_AROUND ? 0.5f : 0.0f;   /* (raw CC 74: where it rests - the knob itself) */
         v.legato = glide;
     };
     if (group == KG_POLY) {
@@ -648,7 +648,7 @@ void Engine::mpeSlide(int ch, float v)
 {
     for (int i = 0; i < MAXV; i++)
         if (d->v[i].ch == ch && d->v[i].gate)
-            d->v[i].mslide = v - 0.5f;               /* (around the knob: the knob itself stays free) */
+            d->v[i].mslide = v;                      /* (raw: setSlide says what it does to the cutoff) */
 }
 void Engine::allOff()
 {
@@ -1169,7 +1169,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             /* ---- the filters' cutoff (semitones), smoothed (the knob's steps not heard) */
             const float envAmt = clampf(D.kn[P_LP_ENV] + M[MD_E1_AMT] + M[MD_EALL_AMT], -99.0f, 99.0f) * (164.0f / 99.0f) / 1.3f;   /* (99: the whole range) */
             const float split = clampf(D.kn[P_LP_SPLIT] + M[MD_LPSPLIT], 0.0f, 100.0f) * 0.24f;
-            float cutBase = D.kn[P_LP_FREQ] + M[MD_LP] + filtKey * keyAmt + v.mslide * 80.0f - 29.0f;
+            float cutBase = D.kn[P_LP_FREQ] + M[MD_LP] + filtKey * keyAmt + slideSemis(v.mslide) - 29.0f;
             float cutT[2] = {cutBase + split + M[MD_LEFT_LP] + D.vcm[vi].cutoff * 12.0f, cutBase - split + M[MD_RIGHT_LP] + D.vcm[vi].cutoff2 * 12.0f};
             for (int c = 0; c < 2; c++) {
                 if (v.cutSm[c] < -900.0f)
