@@ -7,6 +7,7 @@
 #include "SwtdGesture.h"
 #include "SwtdMidiLearn.h"
 #include <cmath>
+#include "../common/SwtdPicture.h"
 
 using juce::Colour;
 using namespace hm;
@@ -667,7 +668,7 @@ public:
         juce::String key = juce::String(n) + (proc.edited() ? "*" : "") + proc.programName() + juce::String(ps);
         if (key != cacheKey || !cache.isValid()) {
             cacheKey = key;
-            cache = juce::Image(juce::Image::ARGB, (int)std::ceil((float)getWidth() * ps), (int)std::ceil((float)getHeight() * ps), true);
+            cache = swtd::picture(juce::Image::ARGB, (int)std::ceil((float)getWidth() * ps), (int)std::ceil((float)getHeight() * ps), true);
             juce::Graphics c(cache);
             c.addTransform(juce::AffineTransform::scale(ps));
             screen(c, r, C_HEAD);
@@ -886,7 +887,7 @@ void StudioView::paint(juce::Graphics &g)
     if (!backdrop.isValid() || std::abs(sc - backdropScale) > 0.01f) {
         backdropScale = sc;
         int iw = (int)std::lround(W * sc), ih = (int)std::lround(H * sc);
-        backdrop = juce::Image(juce::Image::RGB, iw, ih, false);
+        backdrop = swtd::picture(juce::Image::RGB, iw, ih, false);
         juce::Graphics b(backdrop);
         b.addTransform(juce::AffineTransform::scale(sc));
         b.setGradientFill(juce::ColourGradient(Colour(0xff07071a), 0, 0, Colour(0xff0c0b22), 0, (float)H, false));
