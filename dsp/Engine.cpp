@@ -344,7 +344,7 @@ struct Engine::Impl {
 
 Engine::Engine()
 {
-    programInit(prog);
+    { Program p; programInit(p); prog = p; };
     d = new Impl();
     setVcm(0.0f);
     std::memcpy(d->waves, waves().t, sizeof d->waves);
@@ -375,10 +375,10 @@ void Engine::setProgram(const Program &p)
         for (int k = 0; k < 2; k++)
             d->v[i].cutSm[k] = -1000.0f;
 }
-void Engine::setParam(int p, int v)
+void Engine::setParam(int p, float v)
 {
     if (p >= 0 && p < NPARAM)
-        prog.p[p] = (int16_t)v;
+        prog.set(p, v);
 }
 void Engine::setVoices(int n)
 {
@@ -448,7 +448,7 @@ static void trigger(Voice &v, bool env3Delay, bool keySync[NLFO])
 
 void Engine::noteOn(int note, float vel)
 {
-    const int16_t *P = prog.p;
+    const float *P = prog.p;
     const int km = P[P_KEYMODE], group = km / NKEYPRIO;
     note &= 127;
     if (d->keyCount[note] > 0)
@@ -542,7 +542,7 @@ void Engine::noteOn(int note, float vel)
 
 void Engine::noteOff(int note)
 {
-    const int16_t *P = prog.p;
+    const float *P = prog.p;
     const int km = P[P_KEYMODE], group = km / NKEYPRIO;
     note &= 127;
     /* the same note again before its end (a DAW's next chord sharing a note: its note-on before the old note-off):
@@ -738,7 +738,7 @@ void Engine::tapTempo(double now)
 }
 
 /* one step: each sequence moves on (a Reset sends it back to its first step); sequence 1's Rest: no trigger */
-static void takeStep(Engine::Impl &d, const int16_t *P)
+static void takeStep(Engine::Impl &d, const float *P)
 {
     for (int s = 0; s < NSEQ; s++) {
         int p = d.stepCount < 0 ? 0 : d.pos[s] + 1;
@@ -759,7 +759,7 @@ static void takeStep(Engine::Impl &d, const int16_t *P)
 void Engine::render(const float *inL, const float *inR, float *L, float *R, int n)
 {
     Impl &D = *d;
-    const int16_t *P = prog.p;
+    const float *P = prog.p;
     const float srOS = D.srOS;
     std::memset(L, 0, sizeof(float) * (size_t)n);
     std::memset(R, 0, sizeof(float) * (size_t)n);
@@ -1021,7 +1021,7 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
                 if (v.lfoPh[l] < p0)
                     v.lfoRnd[l] = rndF(v.rnd);
                 float ph = v.lfoPh[l], w = 0.0f;
-                switch (P[lfoP(l, LFO_SHAPE)]) {
+                switch ((int)P[lfoP(l, LFO_SHAPE)]) {
                 case LS_TRI: w = ph < 0.5f ? 4.0f * ph - 1.0f : 3.0f - 4.0f * ph; break;
                 case LS_REVSAW: w = 1.0f - ph; break;        /* (saw, reverse saw, square: 0 .. +1, as DSI's) */
                 case LS_SAW: w = ph; break;
@@ -1126,8 +1126,8 @@ void Engine::render(const float *inL, const float *inR, float *L, float *R, int 
             float pw1 = sh1 >= 3 ? clampf((float)(sh1 - 3) + M[MD_O1_PW] + M[MD_OALL_PW], 0.0f, 99.0f) / 99.0f : 0.5f;
             float pw2 = sh2 >= 3 ? clampf((float)(sh2 - 3) + M[MD_O2_PW] + M[MD_OALL_PW], 0.0f, 99.0f) / 99.0f : 0.5f;
             int w3 = P[oscP(2, OSC_SHAPE)], w4 = P[oscP(3, OSC_SHAPE)];
-            if (P[oscP(2, OSC_SHSEQ)] > 0 && seqMod) w3 = clampi((int)D.seqVal[P[oscP(2, OSC_SHSEQ)] - 1], 0, 127);
-            if (P[oscP(3, OSC_SHSEQ)] > 0 && seqMod) w4 = clampi((int)D.seqVal[P[oscP(3, OSC_SHSEQ)] - 1], 0, 127);
+            if (P[oscP(2, OSC_SHSEQ)] > 0 && seqMod) w3 = clampi((int)D.seqVal[(int)P[oscP(2, OSC_SHSEQ)] - 1], 0, 127);
+            if (P[oscP(3, OSC_SHSEQ)] > 0 && seqMod) w4 = clampi((int)D.seqVal[(int)P[oscP(3, OSC_SHSEQ)] - 1], 0, 127);
             const float *t3 = D.waves[clampi(w3, 0, 127)], *t4 = D.waves[clampi(w4, 0, 127)];
             const float fm3 = clampf(D.kn[oscP(2, OSC_FM)] + M[MD_FM43], 0.0f, 100.0f) * 0.03f;
             const float fm4 = clampf(D.kn[oscP(3, OSC_FM)] + M[MD_FM34], 0.0f, 100.0f) * 0.03f;
