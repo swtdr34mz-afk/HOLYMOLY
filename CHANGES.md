@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- MPE: the slide (CC 74) no longer shuts the filter on controllers that start it at 0 (like the Osmose). New MPE SLIDE menu: UP ONLY (new default, pressing only opens), AROUND KNOB (the old way, kept by older projects) or OFF, plus its depth.
 
 ## 1.8
 - Turning a knob or automating it is smooth now: levels, effects and modulation amounts no longer move in small steps <!-- no-announce -->
