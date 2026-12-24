@@ -29,6 +29,23 @@ namespace hm
 {
 constexpr int MAXV = 16, CH = 16;
 
+/* the program as it sounds: a knob on its way (swtd::Glide) is between two steps. (Program's own p: whole numbers) */
+struct Live : Program {
+    float p[NPARAM];
+    Live &operator=(const Program &o)
+    {
+        static_cast<Program &>(*this) = o;
+        for (int i = 0; i < NPARAM; i++)
+            p[i] = o.p[i];
+        return *this;
+    }
+    void set(int i, float v)
+    {
+        p[i] = v;
+        Program::p[i] = (int16_t)(v < 0.0f ? v - 0.5f : v + 0.5f);
+    }
+};
+
 class Engine
 {
 public:
@@ -37,7 +54,7 @@ public:
     void prepare(double sampleRate);
     void setProgram(const Program &p);
     const Program &program() const { return prog; }
-    void setParam(int p, int v);
+    void setParam(int p, float v);
     void setVoices(int n);                       /* 4, 8 or 16 */
     int voiceCount() const { return nVoices; }
     /* a wave from an owner's Evolver (its waveshape dump) in place of HOLYMOLY's own: n 0..127, 128 points -1..1;
@@ -84,7 +101,7 @@ public:
     bool clip() const { return clipLit; }
     struct Impl;
 private:
-    Program prog;
+    Live prog;
     int nVoices = 4;
     float sr = 44100.0f, tuneSemis = 0.0f;
     bool mpe = false;
